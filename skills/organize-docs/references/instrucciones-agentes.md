@@ -13,7 +13,7 @@ Algunos archivos los lee el agente automáticamente desde una ruta fija. **No se
 ## Fuente única de verdad
 
 - Las convenciones viven en `docs/<categoría>/`.
-- `AGENTS.md` y `.github/copilot-instructions.md` tienen **la misma sección `## Docs`** (formato en [`indice.md`](indice.md)) más lo específico de cada agente. Las rutas de los enlaces cambian según dónde está el archivo:
+- `AGENTS.md` y `.github/copilot-instructions.md` tienen **la misma sección `## Docs`** (según el formato definido en `references/indice.md`) más lo específico de cada agente. Las rutas de los enlaces cambian según dónde está el archivo:
   - desde `AGENTS.md`: `docs/testing/object-mothers.md`
   - desde `.github/copilot-instructions.md`: `../docs/testing/object-mothers.md`
 - `CLAUDE.md` puede tener solo `@AGENTS.md`, que importa ese archivo, para no duplicar el índice.

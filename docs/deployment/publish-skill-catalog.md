@@ -46,9 +46,13 @@ No agregues un skill solo dentro de `site/dist/` ni mantengas otra copia de su `
 - [`skills.config.json`](../../skills.config.json): configura el repositorio, la rama y el texto del catálogo.
 - [`skills.sources.json`](../../skills.sources.json): declara los repositorios origen de los skills externos.
 - [`scripts/sync-skills.mjs`](../../scripts/sync-skills.mjs): sincroniza `skills/<nombre>/` desde los repositorios declarados en `skills.sources.json`.
+- [`scripts/evaluate-skills.mjs`](../../scripts/evaluate-skills.mjs): ejecuta `NVIDIA/SkillEvaluator` (Tier 1, sin API key) sobre `skills/<nombre>/` y escribe reportes normalizados en `site/.eval-reports/` (fuera de `skills/` y sin commitear).
+- [`scripts/save-deep-eval.mjs`](../../scripts/save-deep-eval.mjs): guarda snapshots opcionales de Tier 2 / Tier 3 en `evaluations/<nombre>/deep.json`.
+- [`.github/workflows/evaluate-skills.yml`](../../.github/workflows/evaluate-skills.yml): evalúa los skills modificados en Pull Requests, comenta el resumen y bloquea solo ante hallazgos críticos de seguridad, secretos o esquema.
+- [`.github/workflows/evaluate-deep.yml`](../../.github/workflows/evaluate-deep.yml): workflow manual (`workflow_dispatch`) para ejecutar Tier 2 o Tier 3 con un proveedor LLM y abrir PR con el snapshot.
 - [`.github/workflows/sync-skills.yml`](../../.github/workflows/sync-skills.yml): ejecuta la sincronización semanal o manual y abre un Pull Request si hay cambios.
-- [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml): regenera el sitio y lo publica al cambiar `main`.
-- [`site/src/lib/skills.ts`](../../site/src/lib/skills.ts): lee las carpetas de `skills/` y genera los datos del catálogo.
+- [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml): genera los reportes Tier 1 al vuelo, regenera el sitio y lo publica al cambiar `main`.
+- [`site/src/lib/skills.ts`](../../site/src/lib/skills.ts): lee las carpetas de `skills/`, los reportes de `site/.eval-reports/` y los snapshots de `evaluations/` para generar los datos del catálogo.
 
 ## Relacionado
 

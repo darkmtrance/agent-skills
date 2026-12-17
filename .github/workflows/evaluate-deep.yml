@@ -1,0 +1,118 @@
+name: Deep evaluate skill (Tier 2 / Tier 3)
+
+on:
+  workflow_dispatch:
+    inputs:
+      skill:
+        description: 'Nombre del skill en skills/<nombre>/'
+        required: true
+      tier:
+        description: 'Nivel de evaluación profunda'
+        type: choice
+        required: true
+        default: tier2
+        options:
+          - tier2
+          - tier3
+      agents:
+        description: 'Agente(s) para Tier 3 (ej. claude)'
+        required: false
+        default: claude
+      model:
+        description: 'Modelo LLM opcional (override)'
+        required: false
+        default: ''
+
+permissions: {}
+
+concurrency:
+  group: evaluate-deep-${{ inputs.skill }}-${{ inputs.tier }}
+  cancel-in-progress: false
+
+jobs:
+  deep-eval:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Validar prerequisitos
+        env:
+          TARGET_SKILL: ${{ inputs.skill }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          if [ ! -f "skills/${TARGET_SKILL}/SKILL.md" ]; then
+            echo "Error: no existe skills/${TARGET_SKILL}/SKILL.md"
+            exit 1
+          fi
+          if [ -z "$OPENAI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$NVIDIA_API_KEY" ]; then
+            echo "Error: configura al menos un secret de LLM (OPENAI_API_KEY, ANTHROPIC_API_KEY o NVIDIA_API_KEY) en Settings → Secrets and variables → Actions."
+            exit 1
+          fi
+
+      - name: Instalar NVIDIA SkillEvaluator
+        run: uv tool install skillevaluator
+
+      - name: Ejecutar evaluación profunda
+        env:
+          TARGET_SKILL: ${{ inputs.skill }}
+          TARGET_TIER: ${{ inputs.tier }}
+          TARGET_AGENTS: ${{ inputs.agents }}
+          TARGET_MODEL: ${{ inputs.model }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+        run: |
+          OUT_DIR="${RUNNER_TEMP}/deep-eval-${TARGET_SKILL}"
+          mkdir -p "$OUT_DIR"
+
+          if [ "$TARGET_TIER" = "tier2" ]; then
+            skillevaluator tier2 "skills/${TARGET_SKILL}" -r json -o "$OUT_DIR" || true
+          else
+            ARGS=("skills/${TARGET_SKILL}" "-a" "${TARGET_AGENTS}" "--results-dir" "$OUT_DIR" "--progress" "plain")
+            if [ -n "$TARGET_MODEL" ]; then
+              ARGS+=("--model" "$TARGET_MODEL")
+            fi
+            skillevaluator tier3 "${ARGS[@]}" || true
+          fi
+
+          SAVE_ARGS=(--skill "$TARGET_SKILL" --tier "$TARGET_TIER" --input-dir "$OUT_DIR")
+          if [ -n "$TARGET_MODEL" ]; then
+            SAVE_ARGS+=(--model "$TARGET_MODEL")
+          fi
+          if [ "$TARGET_TIER" = "tier3" ] && [ -n "$TARGET_AGENTS" ]; then
+            SAVE_ARGS+=(--agent "$TARGET_AGENTS")
+          fi
+          node scripts/save-deep-eval.mjs "${SAVE_ARGS[@]}"
+
+      - name: Verificar build del catálogo
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+
+      - name: Abrir Pull Request con snapshot de evaluación
+        # peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676
+        with:
+          branch: chore/eval-${{ inputs.skill }}-${{ inputs.tier }}
+          delete-branch: true
+          commit-message: 'chore(eval): actualizar snapshot ${{ inputs.tier }} de ${{ inputs.skill }}'
+          title: 'chore(eval): snapshot ${{ inputs.tier }} para ${{ inputs.skill }}'
+          body: |
+            Snapshot de evaluación profunda (`${{ inputs.tier }}`) generado para `skills/${{ inputs.skill }}/` mediante **NVIDIA SkillEvaluator**.
+
+            Archivo actualizado: `evaluations/${{ inputs.skill }}/deep.json`.
+          labels: automated,evaluation

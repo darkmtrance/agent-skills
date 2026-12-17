@@ -4,11 +4,30 @@ import { shortDescription } from '../lib/skills';
 interface Props { skill: Skill }
 const { skill } = Astro.props;
 const href = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/skills/${skill.name}/`;
+const t1 = skill.evaluation?.tier1;
+const evalSymbol = t1?.status === 'pass' ? '✓' : t1?.status === 'fail' ? '✕' : '!';
+const evalLabel =
+  t1?.status === 'pass'
+    ? 'Evaluación aprobada'
+    : t1?.status === 'fail'
+      ? 'Hallazgos críticos'
+      : 'Con advertencias';
+const evalText = t1?.score !== null && t1?.score !== undefined ? `${evalSymbol} ${Math.round(t1.score)}` : evalSymbol;
 ---
 <a class="card" href={href} data-search={`${skill.name} ${skill.description}`.toLowerCase()}>
   <div class="card-head">
     <h3>{skill.name}</h3>
-    {skill.version && <span class="pill">v{skill.version}</span>}
+    <div class="card-pills">
+      {t1 && (
+        <span
+          class={`pill eval-pill eval-${t1.status}`}
+          title={`${evalLabel}${t1.score !== null ? ` · Score ${t1.score}/100` : ''}${t1.grade ? ` (Grado ${t1.grade})` : ''}`}
+        >
+          {evalText}
+        </span>
+      )}
+      {skill.version && <span class="pill">v{skill.version}</span>}
+    </div>
   </div>
   <p>{shortDescription(skill.description)}</p>
   <div class="card-meta">

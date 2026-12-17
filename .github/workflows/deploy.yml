@@ -17,18 +17,39 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: site
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: site/package-lock.json
-      - run: npm ci
-      - run: npm run build
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Generar reportes Tier 1 del catálogo
+        continue-on-error: true
+        run: |
+          uv tool install skillevaluator
+          curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_linux_x64.tar.gz" \
+            | tar -xz -C /usr/local/bin gitleaks
+          node scripts/evaluate-skills.mjs \
+            --gate none \
+            --out-dir site/.eval-reports \
+            --summary-file "${RUNNER_TEMP}/catalog-eval-summary.md"
+          if [ -f "${RUNNER_TEMP}/catalog-eval-summary.md" ]; then
+            cat "${RUNNER_TEMP}/catalog-eval-summary.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Instalar dependencias y compilar catálogo
+        working-directory: site
+        run: |
+          npm ci
+          npm run build
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site/dist

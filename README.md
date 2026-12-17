@@ -47,6 +47,25 @@ node scripts/sync-skills.mjs archify
 
 En GitHub, el workflow [`.github/workflows/sync-skills.yml`](.github/workflows/sync-skills.yml) ejecuta esta sincronización todos los lunes (y bajo demanda con `workflow_dispatch`), verifica que el sitio compile y abre un Pull Request si detecta cambios. Para que pueda crear PRs, habilita en GitHub **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**.
 
+## Evaluación de skills (CI y catálogo)
+
+Los skills del catálogo se evalúan automáticamente con [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) sin guardar reportes dentro de `skills/<nombre>/` (para no contaminar `npx skills add`):
+
+- **Tier 1 (estático, sin API key):** analiza esquema, calidad de documentación, seguridad (SkillSpector), secretos (Gitleaks), PII, licencias y compatibilidad de harnesses.
+  - En Pull Requests que modifiquen `skills/**`, [`.github/workflows/evaluate-skills.yml`](.github/workflows/evaluate-skills.yml) comenta la tabla de resultados y bloquea el merge solo ante fallos críticos (seguridad, secretos o esquema roto).
+  - En cada deploy a GitHub Pages, [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) genera los reportes al vuelo en `site/.eval-reports/` (ignorado en git) para mostrar el badge y el desglose en la ficha de cada skill.
+- **Tier 2 / Tier 3 (profundo, bajo demanda):** [`.github/workflows/evaluate-deep.yml`](.github/workflows/evaluate-deep.yml) permite lanzar evaluación de solapamiento (Tier 2) o *Skill Lift* en vivo (Tier 3) manualmente desde GitHub Actions (requiere configurar `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` o `NVIDIA_API_KEY` en Secrets) y guarda el snapshot en `evaluations/<nombre>/deep.json`.
+
+Para ejecutar la evaluación Tier 1 localmente (requiere [`uv`](https://docs.astral.sh/uv/) o `skillevaluator`):
+
+```bash
+# evaluar todos los skills y generar reportes para el sitio local
+node scripts/evaluate-skills.mjs
+
+# evaluar un skill concreto con gate crítico
+node scripts/evaluate-skills.mjs --gate critical create-doc
+```
+
 ## Desarrollo local
 
 ```bash

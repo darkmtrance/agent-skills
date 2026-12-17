@@ -1,0 +1,207 @@
+---
+import type { SkillEvaluation } from '../lib/skills';
+
+interface Props {
+  evaluation: SkillEvaluation;
+}
+
+const { evaluation } = Astro.props;
+const t1 = evaluation.tier1;
+const deep = evaluation.deep;
+
+const statusLabel =
+  t1?.status === 'pass'
+    ? 'Aprobado'
+    : t1?.status === 'fail'
+      ? 'Revisión crítica'
+      : 'Con advertencias';
+
+const CHECK_LABELS: Record<string, string> = {
+  'Schema & Repository Governance': 'Esquema',
+  'Security Scan': 'Seguridad',
+  'Secrets Detection': 'Secretos',
+  'PII Scan': 'PII',
+  'License Compliance': 'Licencia',
+  'Code Risk Analysis': 'Riesgo de código',
+  'Unicode Smuggling Detection': 'Unicode',
+  QUALITY: 'Calidad',
+};
+
+const coreChecks = (t1?.checks || [])
+  .filter((c) => c.name in CHECK_LABELS)
+  .map((c) => ({
+    label: CHECK_LABELS[c.name],
+    status: c.status,
+    passed: c.passed,
+  }));
+
+const passedChecksCount = (t1?.checks || []).filter((c) => c.passed).length;
+const totalChecksCount = (t1?.checks || []).length;
+
+const dimensions = t1?.dimensions
+  ? [
+      { key: 'correctness', label: 'Corrección', value: t1.dimensions.correctness },
+      { key: 'discoverability', label: 'Descubribilidad', value: t1.dimensions.discoverability },
+      { key: 'reliability', label: 'Fiabilidad', value: t1.dimensions.reliability },
+      { key: 'efficiency', label: 'Eficiencia', value: t1.dimensions.efficiency },
+    ]
+  : [];
+
+const formattedDate = evaluation.generatedAt
+  ? new Date(evaluation.generatedAt).toLocaleDateString('es-ES', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+  : null;
+---
+
+<section class="eval-panel" aria-label="Evaluación del skill">
+  <div class="eval-head">
+    <div>
+      <h2>Evaluación</h2>
+      <p class="eval-sub">
+        {evaluation.tool}{evaluation.toolVersion ? ` v${evaluation.toolVersion}` : ''}
+        {formattedDate && ` · ${formattedDate}`}
+      </p>
+    </div>
+    {t1 && <span class={`eval-badge eval-${t1.status}`}>{statusLabel}</span>}
+  </div>
+
+  {t1 && (
+    <>
+      <div class="eval-stats">
+        {t1.score !== null && (
+          <div class="eval-stat">
+            <span class="eval-stat-label">Calidad (Tier 1)</span>
+            <strong class="eval-stat-value">
+              {t1.score}<span>/100</span>
+              {t1.grade && <em class="eval-grade">{t1.grade}</em>}
+            </strong>
+          </div>
+        )}
+        <div class="eval-stat">
+          <span class="eval-stat-label">Validadores</span>
+          <strong class="eval-stat-value">{passedChecksCount}/{totalChecksCount}</strong>
+        </div>
+        <div class="eval-stat">
+          <span class="eval-stat-label">Bloqueos críticos</span>
+          <strong class={`eval-stat-value ${t1.criticalBlockers.length > 0 ? 'text-danger' : 'text-ok'}`}>
+            {t1.criticalBlockers.length}
+          </strong>
+        </div>
+        {t1.estimatedTokens !== null && (
+          <div class="eval-stat">
+            <span class="eval-stat-label">Contexto aprox.</span>
+            <strong class="eval-stat-value">~{t1.estimatedTokens.toLocaleString('es')} tok</strong>
+          </div>
+        )}
+      </div>
+
+      {dimensions.length > 0 && (
+        <div class="eval-dims">
+          {dimensions.map((d) => (
+            <div class="eval-dim">
+              <div class="eval-dim-head">
+                <span>{d.label}</span>
+                <span>{d.value}%</span>
+              </div>
+              <div class="eval-bar" role="progressbar" aria-valuenow={d.value} aria-valuemin={0} aria-valuemax={100}>
+                <span style={`width: ${Math.max(0, Math.min(100, d.value))}%`} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {coreChecks.length > 0 && (
+        <div class="eval-checks">
+          {coreChecks.map((c) => {
+            const state = c.passed ? 'pass' : c.status === 'incomplete' ? 'warn' : 'fail';
+            const icon = c.passed ? '✓' : c.status === 'incomplete' ? '?' : '✕';
+            return (
+              <span class={`eval-chip eval-${state}`} title={`${c.label}: ${c.status}`}>
+                {icon} {c.label}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {t1.harnesses.length > 0 && (
+        <div class="eval-harnesses">
+          <span class="eval-mini-label">Compatibilidad:</span>
+          {t1.harnesses.map((h) => (
+            <span class={`eval-harness ${h.status === 'loads' ? 'ok' : ''}`} title={`${h.name}: ${h.status}`}>
+              {h.name}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {t1.criticalBlockers.length > 0 && (
+        <div class="eval-blockers">
+          <strong>Hallazgos críticos</strong>
+          <ul>
+            {t1.criticalBlockers.map((b) => (
+              <li>
+                <span class="sev-tag sev-critical">{b.severity}</span>
+                <span>{b.message}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {t1.findings.length > 0 && (
+        <details class="eval-findings">
+          <summary>
+            Ver hallazgos y sugerencias ({t1.findings.length})
+          </summary>
+          <ul>
+            {t1.findings.map((f) => (
+              <li>
+                <div class="finding-row">
+                  <span class={`sev-tag sev-${f.severity}`}>{f.severity}</span>
+                  <span class="finding-cat">{f.category}</span>
+                  <span class="finding-msg">{f.message}</span>
+                </div>
+                {f.suggestion && <p class="finding-sug">{f.suggestion}</p>}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  )}
+
+  {deep && (deep.tier2 || deep.tier3) && (
+    <div class="eval-deep">
+      <h3>Evaluación profunda</h3>
+      {deep.tier3 && (
+        <div class="eval-deep-card">
+          <div class="eval-deep-head">
+            <strong>Tier 3 · Skill Lift en vivo</strong>
+            <span class="pill">{deep.tier3.sufficiency}</span>
+          </div>
+          <p>{deep.tier3.summary}</p>
+          <div class="eval-deep-meta">
+            {deep.tier3.baselineRate !== null && <span>Sin skill: {Math.round(deep.tier3.baselineRate * 100)}%</span>}
+            {deep.tier3.withSkillRate !== null && <span>Con skill: {Math.round(deep.tier3.withSkillRate * 100)}%</span>}
+            {deep.tier3.agent && <span>Agente: {deep.tier3.agent}</span>}
+            {deep.tier3.model && <span>Modelo: {deep.tier3.model}</span>}
+          </div>
+        </div>
+      )}
+      {deep.tier2 && (
+        <div class="eval-deep-card">
+          <div class="eval-deep-head">
+            <strong>Tier 2 · Solapamiento semántico</strong>
+            <span class={`pill eval-pill eval-${deep.tier2.status}`}>{deep.tier2.overlapFindings} hallazgos</span>
+          </div>
+          <p>{deep.tier2.summary}</p>
+        </div>
+      )}
+    </div>
+  )}
+</section>

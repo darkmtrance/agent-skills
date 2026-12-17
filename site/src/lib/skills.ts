@@ -5,6 +5,8 @@ import matter from 'gray-matter';
 const ROOT = join(process.cwd(), '..');
 const SKILLS_DIR = join(ROOT, 'skills');
 const SOURCES_PATH = join(ROOT, 'skills.sources.json');
+const TIER1_REPORTS_DIR = join(process.cwd(), '.eval-reports');
+const DEEP_EVALS_DIR = join(ROOT, 'evaluations');
 
 export const config = JSON.parse(readFileSync(join(ROOT, 'skills.config.json'), 'utf8')) as {
   repo: string;
@@ -35,6 +37,129 @@ function resolveSource(name: string): SkillSource | undefined {
   return { repo: entry.repo, branch: entry.branch, path: entry.path, url };
 }
 
+export type EvalStatus = 'pass' | 'warn' | 'fail';
+
+export interface Tier1Check {
+  name: string;
+  status: string;
+  passed: boolean;
+  skipped?: boolean;
+  incompleteScans?: string[];
+}
+
+export interface Tier1Finding {
+  id?: string;
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  category: string;
+  check: string;
+  message: string;
+  suggestion?: string;
+  occurrences?: number;
+}
+
+export interface Tier1Blocker {
+  source: string;
+  severity: string;
+  message: string;
+}
+
+export interface Tier1Harness {
+  id: string;
+  name: string;
+  status: string;
+}
+
+export interface Tier1Evaluation {
+  status: EvalStatus;
+  rawStatus: string;
+  overallPassed: boolean;
+  incompleteScans: string[];
+  score: number | null;
+  grade: string | null;
+  skillType: string | null;
+  estimatedTokens: number | null;
+  recommendedMaxTokens: number | null;
+  dimensions: {
+    correctness: number;
+    discoverability: number;
+    reliability: number;
+    efficiency: number;
+  } | null;
+  checks: Tier1Check[];
+  severityCounts: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    info: number;
+  };
+  criticalBlockers: Tier1Blocker[];
+  harnesses: Tier1Harness[];
+  findings: Tier1Finding[];
+  totalFindings: number;
+}
+
+export interface DeepEvaluation {
+  updatedAt?: string;
+  tier2?: {
+    evaluatedAt: string;
+    status: EvalStatus;
+    model: string | null;
+    overlapFindings: number;
+    summary: string;
+    highlights?: { severity: string; message: string; suggestion?: string }[];
+  };
+  tier3?: {
+    evaluatedAt: string;
+    agent: string | null;
+    model: string | null;
+    sufficiency: string;
+    withSkillRate: number | null;
+    baselineRate: number | null;
+    skillLift: number | null;
+    casesEvaluated: number | null;
+    summary: string;
+  };
+}
+
+export interface SkillEvaluation {
+  tool: string;
+  toolVersion?: string;
+  generatedAt?: string;
+  tier1?: Tier1Evaluation;
+  deep?: DeepEvaluation;
+}
+
+function readJsonSafe<T>(filePath: string): T | undefined {
+  if (!existsSync(filePath)) return undefined;
+  try {
+    return JSON.parse(readFileSync(filePath, 'utf8')) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function resolveEvaluation(name: string): SkillEvaluation | undefined {
+  const tier1Raw = readJsonSafe<{
+    tool?: string;
+    toolVersion?: string;
+    generatedAt?: string;
+    tier1?: Tier1Evaluation;
+  }>(join(TIER1_REPORTS_DIR, `${name}.json`));
+
+  const deepRaw = readJsonSafe<DeepEvaluation>(join(DEEP_EVALS_DIR, name, 'deep.json'));
+
+  if (!tier1Raw?.tier1 && !deepRaw) return undefined;
+
+  return {
+    tool: tier1Raw?.tool || 'NVIDIA/SkillEvaluator',
+    toolVersion: tier1Raw?.toolVersion,
+    generatedAt: tier1Raw?.generatedAt || deepRaw?.updatedAt,
+    tier1: tier1Raw?.tier1,
+    deep: deepRaw,
+  };
+}
+
 export interface Skill {
   name: string;
   description: string;
@@ -42,6 +167,7 @@ export interface Skill {
   license?: string;
   author?: string;
   source?: SkillSource;
+  evaluation?: SkillEvaluation;
   body: string;
   files: string[];
   fileCount: number;
@@ -88,6 +214,7 @@ export function getSkills(): Skill[] {
         license: data.license,
         author: data.author ?? data.metadata?.author,
         source: resolveSource(data.name),
+        evaluation: resolveEvaluation(data.name),
         body: content,
         files: top,
         fileCount: sizes.length,

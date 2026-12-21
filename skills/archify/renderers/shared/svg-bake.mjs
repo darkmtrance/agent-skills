@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isSiblingHtmlHref } from './svg-semantics.mjs';
 import { softwareNotices } from './software-notices.mjs';
 import { parse } from '../../story/vendor/html-parser.mjs';
 
@@ -8,11 +9,11 @@ const skillRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const templatePath = path.join(skillRoot, 'assets', 'template.html');
 
 export const BAKE_THEMES = ['light', 'dark'];
-export const BAKE_PRESETS = ['classic', 'signal-flow', 'blueprint', 'editorial'];
+export const BAKE_PRESETS = ['classic', 'signal-flow', 'blueprint', 'editorial', 'sketch', 'pastel', 'playbook', 'notebook'];
 export const CAMO_MAX_BYTES = 5 * 1024 * 1024;
 
 const FONT_FALLBACK = "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono', 'Noto Sans Mono CJK SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', monospace";
-const SVG_RULE_RE = /^(svg\b|\.c-|\.t-|\.a-|\.m-)/;
+const SVG_RULE_RE = /^(svg\b|\.c-|\.t-|\.a-|\.m-|\.sk-)/;
 const CANVAS_SCOPE = '.diagram-container > svg';
 const INTERACTIVE_PSEUDO_RE = /:(hover|focus|focus-visible|focus-within|active)\b/;
 const DROPPED_PROPERTY_RE = /^(transition|animation|cursor|will-change|pointer-events)(-|$)/;
@@ -163,7 +164,7 @@ function extractViewerToolbar(html, css, rules) {
   // Keep the rules in Viewer cascade order. Stage positions the toolbar in
   // its header and supplies its own set of export actions.
   const toolbarSelectors = /(?:\.toolbar\b|\.preset-(?:wrap|menu|option|control-mark)\b|\.export-(?:wrap|menu|item)\b|#(?:theme-icon|theme-label|btn-theme|btn-preset|preset-label|btn-export)\b)/;
-  const unrelatedControls = /#(?:btn-motion|btn-present|present-icon|present-label)\b/;
+  const unrelatedControls = /#(?:btn-motion|btn-present|present-icon|present-label|btn-return)\b|\.return-icon\b/;
   const toolbarCss = [];
   for (const { selector, declarations, media } of rules) {
     const selectors = splitTopLevel(selector, ',').filter(part => toolbarSelectors.test(part) && !unrelatedControls.test(part));
@@ -449,6 +450,21 @@ function leadingAccessibleText(body) {
 
 const FLOW_PULSE_TYPES = new Set(['sequence', 'dataflow']);
 
+function matchingGroupEnd(body, startIndex) {
+  const token = /<g\b|<\/g>/g;
+  token.lastIndex = startIndex;
+  let depth = 0;
+  for (let hit = token.exec(body); hit; hit = token.exec(body)) {
+    if (hit[0] === '</g>') {
+      depth -= 1;
+      if (depth <= 0) return hit.index;
+    } else {
+      depth += 1;
+    }
+  }
+  return body.length;
+}
+
 function edgePathData(body) {
   const edges = [];
   const edgeTag = /<(path|g)\b([^>]*)\bdata-edge-from="[^"]*"([^>]*)>/g;
@@ -458,8 +474,8 @@ function edgePathData(body) {
     let d = null;
     if (match[1] === 'path') d = (attributes.match(/\bd="([^"]*)"/) || [])[1] || null;
     else {
-      const groupEnd = body.indexOf('</g>', match.index);
-      const inner = body.slice(match.index, groupEnd === -1 ? body.length : groupEnd);
+      const groupEnd = matchingGroupEnd(body, match.index);
+      const inner = body.slice(match.index, groupEnd);
       d = (inner.match(/<path\b[^>]*\bd="([^"]*)"/) || [])[1] || null;
     }
     if (!d) continue;
@@ -575,9 +591,34 @@ export function authoredPreset(svg) {
   return splitRootTag(svg).attributes.get('data-preset') || null;
 }
 
+// A baked image cannot follow the Viewer's sibling HTML navigation. Keep the
+// linked node and its styling, and let the Camo gate inspect all other URLs.
+function withoutDrilldownNavigation(svg) {
+  if (!svg.includes('data-archify-drilldown')) return svg;
+  const ranges = [];
+  const pending = [parse(svg, { sourceCodeLocationInfo: true })];
+  while (pending.length) {
+    const node = pending.pop();
+    pending.push(...(node.childNodes || []));
+    if (node.tagName !== 'a' || node.namespaceURI !== 'http://www.w3.org/2000/svg') continue;
+    if (!node.attrs.some(attr => attr.name === 'data-archify-drilldown' && attr.value === '1')) continue;
+    const href = node.attrs.find(attr => attr.name === 'href' && !attr.namespace);
+    const range = node.sourceCodeLocation?.attrs?.href;
+    if (range && isSiblingHtmlHref(href?.value)) ranges.push(range);
+  }
+  const parts = [];
+  let offset = 0;
+  for (const { startOffset, endOffset } of ranges.sort((a, b) => a.startOffset - b.startOffset)) {
+    const start = svg[startOffset - 1] === ' ' ? startOffset - 1 : startOffset;
+    parts.push(svg.slice(offset, start));
+    offset = endOffset;
+  }
+  return parts.join('') + svg.slice(offset);
+}
+
 export function bakeSvg(svg, { theme, preset, diagramType = null, animateFlow = false, styles = loadViewerStyles(), switchable = false }) {
   if (!BAKE_THEMES.includes(theme)) throw new Error(`svg-bake: unsupported theme ${JSON.stringify(theme)}`);
-  const { attributes, body: rawBody } = splitRootTag(svg);
+  const { attributes, body: rawBody } = splitRootTag(withoutDrilldownNavigation(svg));
   const resolvedPreset = preset || attributes.get('data-preset') || 'classic';
   const variables = resolveThemeVariables(styles.rules, { theme, preset: resolvedPreset });
   const body = switchable ? rawBody : bakeBodyStyles(rawBody, variables);
@@ -617,7 +658,8 @@ function activeSvgContent(svgString) {
     if (node.tagName) tags.add(node.tagName.toLowerCase());
     for (const attribute of node.attrs || []) {
       if (/^on[a-z]+$/i.test(attribute.name)) eventHandler = true;
-      if (attribute.name === 'href') hrefs.push(attribute.value.trim());
+      // In SVG, the HTML parser exposes xlink:href under its local name href.
+      if (attribute.name === 'href' || attribute.name === 'xlink:href') hrefs.push(attribute.value.trim());
       if (urlAttributes.has(attribute.name)) css.push(attribute.value);
     }
     if (node.tagName === 'style') css.push((node.childNodes || []).filter(child => child.nodeName === '#text').map(child => child.value).join(''));

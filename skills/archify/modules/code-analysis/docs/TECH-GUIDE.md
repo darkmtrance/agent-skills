@@ -32,7 +32,7 @@ export function extract(root, config) { … }
 ### Where it bites
 
 - Relative imports in ESM **must include the extension**: `'./files.mjs'`, not `'./files'`.
-- There is no `__dirname` in ESM. To find the directory of the current file use `fileURLToPath(import.meta.url)`; `scripts/build-python.mjs` uses it for the build entrypoint.
+- There is no `__dirname` in ESM. To find the directory of the current file use `fileURLToPath(import.meta.url)`; `modules/code-analysis/scripts/build-python.mjs` uses it for the build entrypoint.
 - `import()` with parentheses is a **dynamic import**: it returns a Promise and its argument can be any expression. This comes back in the "opaque" section below.
 
 ---
@@ -145,6 +145,12 @@ For runtime `.js/.mjs/.cjs` references in Node16/NodeNext resolution, affected i
 
 The selector supports nested conditions/arrays and literal relative JavaScript endpoints. Affected pattern routes, internal package redirects, URL/escaped/legacy path forms, non-JS endpoints, numeric condition keys and relevant node-addons/module-sync policies remain unknown rather than selecting a guessed fallback. It adds no external package search, runtime resolver process or cross-extraction cache. Version upgrades must retain the declaration/implementation regressions. This is not a complete Node runtime loader; custom loaders and execution success remain separate concerns. A resolved edge alone does not prove that Node will load that file successfully.
 
+Revision 31 handles workspace packages whose exports point at compiled files. For a bare import that TypeScript resolves to an existing in-root JavaScript or declaration output outside the selected sources, the enclosing package must have the requested name. A successful `paths` or `baseUrl` lookup keeps its previous result. If the alias lookup misses, package resolution can still supply the edge. Relative imports, JavaScript or JSX imports of declarations, and unbuilt packages keep their existing behavior.
+
+The extractor uses `ts.getOutputFileNames` for project roots and imported Program members. It ignores outputs that would overwrite any input, including excluded declarations. A loaded project with emit enabled, no `outFile` and an explicit `rootDir` or `composite` must predict the output for one captured source inside that root. Other claims must agree. Projects with an inferred root contribute both the TypeScript 5.x common source directory and the 6.0 configuration directory as possible layouts. Build-only and excluded configurations can block an edge but cannot supply one. With excluded implementations, the extractor checks potential emitters from the file inventory without reading excluded source text. Such projects can only block potential outputs. An excluded entry may import files above the analysis root. When the emit root is inferred, the extractor therefore withholds uncertain targets within the applicable JavaScript or declaration output directory. Unreadable configurations can prevent mapping across the repository. A mapped edge describes path correspondence. It cannot establish which tool wrote the file.
+
+The optional `languageScope.compiledOutputs` and `analysis.tsCompiledOutputs` records contain the path, presence and unique eligible source (when available) of each predicted package output consulted. Findings comparisons report `typescript-compiled-outputs-changed` when a shared observation changes presence or correspondence. New imports alone do not establish a build change. Change questions recheck output presence and workspace link targets after capture. Pinned drift treats output presence as a resolution input. Rebuilding an output with the same path and source leaves these checks unchanged.
+
 ### Bounded ESM and CommonJS call targets
 
 `js-ts-lexical-v5` follows captured, module-acyclic explicit value import/export paths to a unique measured function implementation body. Local exports of imported bindings and explicit reexports retain each forwarding statement in `calls[].via`. Overload signatures without bodies are not implementation targets. Observed binding writes and direct eval, including parentheses and erased TypeScript wrappers, block imported implementation attribution. Forwarding source freshness is required before navigating a saved question.
@@ -175,7 +181,7 @@ The adapter reuses its TypeScript Program and traversal for import edges, functi
 The Python adapter now runs entirely in Node. `extract/py/upstream` contains the
 required MIT-licensed tokenizer, parser, source positions and parser diagnostics
 from Pyright 1.1.414. Its exact commit, original file hashes and modifications
-are recorded in `UPSTREAM.json`. `syntax.ts` selects Python 3.8–3.14 syntax
+are recorded in `UPSTREAM.json`. `syntax.ts` selects Python 3.8–3.15 syntax
 independently of the host Python installation; the default is 3.14.
 
 ### Syntax, binding and source declarations
@@ -425,7 +431,7 @@ The second panel's diagrams are plain SVG strings built in the page: the cycle r
 
 The button POSTs to `/analyze`. The request must come from the served page (the `Origin` header) and carry a token minted for this process; anything else is refused, so a page in another tab cannot start an analysis or pick paths. On the first accepted request the server starts `bin/analyze-run.mjs` as a child process. It passes the `analyzeRepository` options as JSON on stdin and reads back one JSON line: the receipt, or the structured diagnostics. Extract → graphs → evaluate → overlay run there, so a large repository does not block the server's event loop.
 
-Each run writes to `<out>/analysis.next-<random>`. Only on success is it swapped in: the current `<out>/analysis` moves to `<out>/analysis.previous`, and the new directory becomes `<out>/analysis`. A failed run's directory is removed. The current `findings.json` is passed as `previous`, so every run carries a comparison with the one before. The response is the analysis page. Concurrent clicks share the one run; later clicks get the latest result back without running again.
+Each run writes to `<out>/analysis.next-<random>`. Only on success is it swapped in: the current `<out>/analysis` moves to `<out>/analysis.previous`, and the new directory becomes `<out>/analysis`. A failed run's directory is removed. The current `findings.json` is passed as `previous`, so the report overview compares with the preceding run. Local runs also stage a bounded findings history for task verification. A receipt compares the capture named by the task with the current capture. Duplicate captures occupy one history slot. The response is the analysis page. Concurrent clicks share the one run; later clicks get the latest result back without running again.
 
 ### Re-analysis
 
@@ -544,7 +550,7 @@ Most tests call the library directly (`extractFacts`, `buildGraph`, `evaluateGra
 | IR | intermediate representation; Archify's `architecture` JSON is its IR |
 | fan-in / fan-out / instability | incoming edges / outgoing edges / out ÷ (in + out) |
 | SCC / Tarjan | a set of nodes that all reach each other / the one-pass algorithm that finds them |
-| lazy import | an import inside a function body; it runs when the function is called, not at load time |
+| lazy import | an import inside a function body, which runs when the function is called, or a Python 3.15 `lazy import` whose names are not read during module execution; neither runs at load time |
 | partially initialised module | a module that is in `sys.modules` but has not finished executing; the source of circular-import errors |
 | DAG | directed acyclic graph; the precondition of layered layout |
 | back edge | an edge to an in-progress node during DFS; marks a cycle |

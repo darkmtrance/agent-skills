@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { buildTask, buildTaskPayloads, renderTaskMarkdown, validateTask } from '../lib/task.mjs';
 import { createRangeDigest, verifyTask } from '../lib/evidence.mjs';
 import { importExternal } from '../lib/external.mjs';
+import { factsSnapshotId } from '../lib/snapshot.mjs';
 import { schemaErrors } from '../schemas/index.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -26,8 +27,9 @@ function capturedRun(t, { binding = 'verified', command = null } = {}) {
     'worker.py': '# café 😀\nimport os\nprint("ready")\n',
   };
   for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(root, file), text);
-  const repository = { root: '.', language: 'ts', adapter: 'typescript@test', sourceKind: 'working-tree', snapshotId: '1'.repeat(64) };
+  const repository = { root: '.', language: 'ts', adapter: 'typescript@test', sourceKind: 'working-tree' };
   const facts = { repository, files: [{ path: 'main.ts', sourceText: files['main.ts'] }] };
+  repository.snapshotId = factsSnapshotId(facts);
   const locations = [{ file: 'worker.py', line: 2, endLine: 2, column: 8, endColumn: 10 }, { file: 'main.ts', line: 1, endLine: 1, column: 14, endColumn: 19 }];
   const external = {
     sourceId: 'workspace-lint', tool: 'ESLint', ruleId: '@example/no-unused-vars', originalSeverity: 2,
@@ -86,6 +88,18 @@ test('external task: exported JSON and Markdown keep rule, source, related posit
   assert.match(markdown, /```python\n/);
   assert.match(markdown, /report SHA-256/);
   assert.match(markdown, /re-reading a previous report is not a new tool run/);
+});
+
+test('external task: reference ownership keeps related locations as read-only context', (t) => {
+  const run = capturedRun(t);
+  // The diagram ignores related locations of a reference source; tasks must still read them.
+  run.diagnostic.external.locations[1].role = 'related';
+  run.diagnostic.external.relatedLocations = 'reference';
+  const task = buildTask({ ...run, ids: [ID] });
+  assert.deepEqual(schemaErrors('ai-task', task), []);
+  assert.deepEqual(task.locations.map((l) => [l.file, l.role]), [['worker.py', undefined], ['main.ts', 'related']]);
+  assert.match(task.locations[1].note, /without treating it as a modification target/);
+  assert.equal(task.findings[0].external.relatedLocations, 'reference');
 });
 
 test('external task batches reuse captured facts without sharing supplemental evidence between tasks', (t) => {

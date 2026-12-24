@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareBlockers, selectGateFindings } from './evaluation-gate.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -33,6 +34,9 @@ const SEVERITY_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 function parseArgs(argv) {
   const opts = {
     outDir: DEFAULT_OUT_DIR,
+    skillsDir: SKILLS_DIR,
+    baseline: null,
+    fromReports: false,
     summaryFile: null,
     gate: 'none',
     timeoutMs: 90_000,
@@ -44,6 +48,16 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === '--out-dir') {
       opts.outDir = resolve(ROOT, argv[++i] || '');
+    } else if (arg === '--skills-dir') {
+      const value = argv[++i];
+      if (!value) throw new Error('--skills-dir requiere una ruta');
+      opts.skillsDir = resolve(ROOT, value);
+    } else if (arg === '--from-reports') {
+      opts.fromReports = true;
+    } else if (arg === '--baseline') {
+      const value = argv[++i];
+      if (!value) throw new Error('--baseline requiere una ruta');
+      opts.baseline = resolve(ROOT, value);
     } else if (arg === '--summary-file') {
       opts.summaryFile = argv[++i];
       if (!opts.summaryFile) throw new Error('--summary-file requiere una ruta');
@@ -80,13 +94,18 @@ Opciones:
   --gate <none|critical>   Política de código de salida:
                            - none (por defecto): siempre sale 0 si la ejecución completa
                            - critical: sale 1 solo si hay fallos críticos de seguridad/secretos/esquema
+  --skills-dir <ruta>      Carpeta de skills a evaluar (por defecto: skills)
+  --baseline <ruta>        Reportes de otra evaluación (p. ej. la de main). Con --gate critical,
+                           solo bloquean los hallazgos que no estén en ella
+  --from-reports           No evalúa: lee los reportes ya generados en --out-dir
+  --timeout-ms <ms>        Tiempo máximo por skill (por defecto: 90000)
   -h, --help               Muestra esta ayuda`);
 }
 
-function listAllSkills() {
-  if (!existsSync(SKILLS_DIR)) return [];
-  return readdirSync(SKILLS_DIR, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && existsSync(join(SKILLS_DIR, d.name, 'SKILL.md')))
+function listAllSkills(skillsDir) {
+  if (!existsSync(skillsDir)) return [];
+  return readdirSync(skillsDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(skillsDir, d.name, 'SKILL.md')))
     .map((d) => d.name)
     .sort((a, b) => a.localeCompare(b));
 }
@@ -227,6 +246,7 @@ function normalizeTier1Report(skillName, raw) {
     tool: 'NVIDIA/SkillEvaluator',
     toolVersion: String(raw.version || 'unknown'),
     generatedAt: String(raw.generated_at || new Date().toISOString()),
+    gateFindings: selectGateFindings(normalizedFindings),
     tier1: {
       status,
       rawStatus: String(raw.overall_status || 'unknown'),
@@ -276,10 +296,10 @@ function runTier1Command(runner, skillDir, reportOutDir, timeoutMs, extraArgs = 
   });
 }
 
-function evaluateOne(runner, skillName, tmpBase, timeoutMs) {
-  const skillDir = join(SKILLS_DIR, skillName);
+function evaluateOne(runner, skillsDir, skillName, tmpBase, timeoutMs) {
+  const skillDir = join(skillsDir, skillName);
   if (!existsSync(join(skillDir, 'SKILL.md'))) {
-    throw new Error(`No existe skills/${skillName}/SKILL.md`);
+    throw new Error(`No existe ${join(skillDir, 'SKILL.md')}`);
   }
 
   const reportOutDir = join(tmpBase, skillName);
@@ -317,13 +337,28 @@ function evaluateOne(runner, skillName, tmpBase, timeoutMs) {
   return normalized;
 }
 
-function statusBadge(status) {
+function statusBadge(status, freshCount) {
   if (status === 'pass') return '✅ Aprobado';
   if (status === 'warn') return '⚠️ Con advertencias';
-  return '❌ Bloqueante';
+  return freshCount > 0 ? '❌ Bloqueante' : '⚠️ Sin bloqueos nuevos';
 }
 
-function buildMarkdownSummary(reports, gateMode) {
+function readBaseline(dir, skillName) {
+  const file = join(dir, `${skillName}.json`);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : undefined;
+}
+
+// Los mensajes citan texto de los skills: va como código para que no se interprete como HTML o Markdown.
+function inlineCode(text) {
+  const flat = text.replace(/\s+/g, ' ').replaceAll('`', "'").trim();
+  return `\`${flat.length > 200 ? `${flat.slice(0, 200)}…` : flat}\``;
+}
+
+function blockerLine(b) {
+  return `  - [${b.severity.toUpperCase()}] (${b.source}) ${inlineCode(b.message)}${b.note ? ` — ${inlineCode(b.note)}` : ''}`;
+}
+
+function buildMarkdownSummary(reports, gateMode, gates, hasBaseline) {
   const lines = [
     COMMENT_MARKER,
     '## Evaluación de skills (NVIDIA SkillEvaluator · Tier 1)',
@@ -337,24 +372,39 @@ function buildMarkdownSummary(reports, gateMode) {
     const scoreStr = t.score !== null ? `${t.score}/100${t.grade ? ` (${t.grade})` : ''}` : '-';
     const incStr = t.incompleteScans.length > 0 ? t.incompleteScans.join(', ') : 'Ninguno';
     lines.push(
-      `| \`${r.skill}\` | ${statusBadge(t.status)} | ${scoreStr} | ${t.severityCounts.critical} | ${t.severityCounts.high} | ${t.severityCounts.medium} | ${t.severityCounts.low} | ${incStr} |`
+      `| \`${r.skill}\` | ${statusBadge(t.status, gates.get(r.skill).fresh.length)} | ${scoreStr} | ${t.severityCounts.critical} | ${t.severityCounts.high} | ${t.severityCounts.medium} | ${t.severityCounts.low} | ${incStr} |`
     );
   }
 
-  const blockers = reports.filter((r) => r.tier1.criticalBlockers.length > 0);
+  const blockers = reports.filter((r) => gates.get(r.skill).fresh.length > 0);
   if (blockers.length > 0) {
     lines.push('');
-    lines.push('### ❌ Hallazgos críticos (bloquean merge)');
+    lines.push(`### ❌ Hallazgos críticos${hasBaseline ? ' nuevos' : ''} (bloquean merge)`);
     lines.push('');
     for (const r of blockers) {
       lines.push(`- **\`${r.skill}\`**:`);
-      for (const b of r.tier1.criticalBlockers) {
-        lines.push(`  - [${b.severity.toUpperCase()}] (${b.source}) ${b.message}`);
-      }
+      for (const b of gates.get(r.skill).fresh) lines.push(blockerLine(b));
     }
   } else {
     lines.push('');
-    lines.push('✅ Sin fallos críticos de seguridad, secretos ni esquema.');
+    lines.push(`✅ Sin fallos críticos${hasBaseline ? ' nuevos' : ''} de seguridad, secretos ni esquema.`);
+  }
+
+  const baselineNotes = reports.filter((r) => gates.get(r.skill).warning);
+  if (baselineNotes.length > 0) {
+    lines.push('');
+    for (const r of baselineNotes) lines.push(`> ⚠️ \`${r.skill}\`: ${gates.get(r.skill).warning}`);
+  }
+
+  const known = reports.filter((r) => gates.get(r.skill).known.length > 0);
+  if (known.length > 0) {
+    const total = known.reduce((sum, r) => sum + gates.get(r.skill).known.length, 0);
+    lines.push('', '<details>', `<summary>Ya existían en la rama base (${total}, no bloquean)</summary>`, '');
+    for (const r of known) {
+      lines.push(`- **\`${r.skill}\`**:`);
+      for (const b of gates.get(r.skill).known) lines.push(blockerLine(b));
+    }
+    lines.push('', '</details>');
   }
 
   const withWarnings = reports.filter(
@@ -370,7 +420,7 @@ function buildMarkdownSummary(reports, gateMode) {
       lines.push(`#### \`${r.skill}\``);
       for (const f of top) {
         const sug = f.suggestion ? ` — _${f.suggestion}_` : '';
-        lines.push(`- **[${f.severity}]** (${f.category}) ${f.message}${sug}`);
+        lines.push(`- **[${f.severity}]** (${f.category}) ${inlineCode(f.message)}${sug}`);
       }
       if (r.tier1.findings.length > top.length) {
         lines.push(`- _…y ${r.tier1.findings.length - top.length} hallazgo(s) más._`);
@@ -382,10 +432,22 @@ function buildMarkdownSummary(reports, gateMode) {
 
   lines.push('');
   lines.push(
-    `_Política de CI: \`${gateMode}\` · Herramienta: NVIDIA/SkillEvaluator ${reports[0]?.toolVersion || ''}_`
+    `_Política de CI: \`${gateMode}\`${hasBaseline ? ' (solo hallazgos nuevos)' : ''} · Herramienta: NVIDIA/SkillEvaluator ${reports[0]?.toolVersion || ''}_`
   );
 
   return lines.join('\n') + '\n';
+}
+
+function baselineWarning(head, base) {
+  if (!base) return 'sin evaluación en la rama base (skill nuevo o evaluación fallida); todos sus hallazgos cuentan como nuevos.';
+  const timedOut = (r) => r.tier1.incompleteScans.some((s) => s.includes('timeout'));
+  if (timedOut(head) && !timedOut(base)) {
+    return 'el análisis de seguridad no terminó en esta versión, pero sí en la rama base. Revísalo a mano.';
+  }
+  if (!timedOut(head) && timedOut(base)) {
+    return 'el análisis de seguridad no terminó en la rama base; algunos hallazgos marcados como nuevos pueden ser anteriores.';
+  }
+  return null;
 }
 
 function main() {
@@ -395,21 +457,25 @@ function main() {
     return;
   }
 
-  const targetSkills = opts.skills.length > 0 ? opts.skills : listAllSkills();
+  const targetSkills = opts.skills.length > 0 ? opts.skills : listAllSkills(opts.skillsDir);
   if (targetSkills.length === 0) {
     console.log('No hay skills para evaluar.');
     return;
   }
 
-  const runner = resolveRunner();
+  const runner = opts.fromReports ? null : resolveRunner();
   mkdirSync(opts.outDir, { recursive: true });
   const tmpBase = mkdtempSync(join(tmpdir(), 'skill-eval-'));
 
   const reports = [];
   try {
     for (const name of targetSkills) {
+      if (opts.fromReports) {
+        reports.push(JSON.parse(readFileSync(join(opts.outDir, `${name}.json`), 'utf8')));
+        continue;
+      }
       console.log(`Evaluando ${name} (Tier 1)...`);
-      const report = evaluateOne(runner, name, tmpBase, opts.timeoutMs);
+      const report = evaluateOne(runner, opts.skillsDir, name, tmpBase, opts.timeoutMs);
       reports.push(report);
       writeFileSync(join(opts.outDir, `${name}.json`), JSON.stringify(report, null, 2) + '\n', 'utf8');
       const t = report.tier1;
@@ -440,14 +506,21 @@ function main() {
     'utf8'
   );
 
-  const summary = buildMarkdownSummary(reports, opts.gate);
+  const gates = new Map(
+    reports.map((r) => {
+      const base = opts.baseline ? readBaseline(opts.baseline, r.skill) : undefined;
+      return [r.skill, { ...compareBlockers(r, base), warning: opts.baseline ? baselineWarning(r, base) : null }];
+    })
+  );
+  const summary = buildMarkdownSummary(reports, opts.gate, gates, Boolean(opts.baseline));
   if (opts.summaryFile) {
     mkdirSync(dirname(resolve(opts.summaryFile)), { recursive: true });
     writeFileSync(opts.summaryFile, summary, 'utf8');
   }
 
-  const totalBlockers = reports.reduce((sum, r) => sum + r.tier1.criticalBlockers.length, 0);
-  console.log(`\nEvaluación completada: ${reports.length} skill(s), ${totalBlockers} bloqueo(s) crítico(s).`);
+  const totalBlockers = [...gates.values()].reduce((sum, g) => sum + g.fresh.length, 0);
+  const kind = opts.baseline ? 'bloqueo(s) crítico(s) nuevo(s)' : 'bloqueo(s) crítico(s)';
+  console.log(`\nEvaluación completada: ${reports.length} skill(s), ${totalBlockers} ${kind}.`);
 
   if (opts.gate === 'critical' && totalBlockers > 0) {
     console.error('Fallo del quality gate: existen hallazgos críticos de seguridad, secretos o esquema.');

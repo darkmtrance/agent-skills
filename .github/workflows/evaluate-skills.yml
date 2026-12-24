@@ -5,6 +5,7 @@ on:
     paths:
       - 'skills/**'
       - 'scripts/evaluate-skills.mjs'
+      - 'scripts/evaluation-gate*.mjs'
       - '.github/workflows/evaluate-skills.yml'
   workflow_dispatch:
     inputs:
@@ -36,6 +37,9 @@ jobs:
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+
+      - name: Probar la lógica del gate
+        run: node --test scripts/evaluation-gate.test.mjs
 
       - name: Instalar NVIDIA SkillEvaluator y Gitleaks
         run: |
@@ -71,23 +75,48 @@ jobs:
             echo "skills=" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Ejecutar evaluación Tier 1 (gate crítico)
+      - name: Ejecutar evaluación Tier 1 (bloquea solo hallazgos críticos nuevos)
         id: eval
         continue-on-error: true
         env:
           TARGET_SKILLS: ${{ steps.targets.outputs.skills }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ -n "$TARGET_SKILLS" ]; then
-            # shellcheck disable=SC2086
-            node scripts/evaluate-skills.mjs \
-              --gate critical \
-              --summary-file "${RUNNER_TEMP}/eval-summary.md" \
-              $TARGET_SKILLS
-          else
-            node scripts/evaluate-skills.mjs \
-              --gate critical \
-              --summary-file "${RUNNER_TEMP}/eval-summary.md"
+          HEAD_OUT="${RUNNER_TEMP}/eval-head"
+          COMPARE=()
+
+          # En un PR se evalúa también la versión de la rama base, a la vez, con el mismo evaluador.
+          if [ -n "$BASE_REF" ]; then
+            BASE_DIR="${RUNNER_TEMP}/base"
+            BASE_OUT="${RUNNER_TEMP}/eval-base"
+            mkdir -p "$BASE_DIR" "$BASE_OUT"
+            git archive "$(git merge-base "origin/${BASE_REF}" HEAD)" skills | tar -x -C "$BASE_DIR"
+            COMPARE=(--baseline "$BASE_OUT")
+
+            BASE_SKILLS=()
+            for name in ${TARGET_SKILLS:-$(ls skills)}; do
+              if [ -f "$BASE_DIR/skills/$name/SKILL.md" ]; then BASE_SKILLS+=("$name"); fi
+            done
+            if [ "${#BASE_SKILLS[@]}" -gt 0 ]; then
+              node scripts/evaluate-skills.mjs --timeout-ms 180000 \
+                --skills-dir "$BASE_DIR/skills" --out-dir "$BASE_OUT" \
+                "${BASE_SKILLS[@]}" > "${RUNNER_TEMP}/eval-base.log" 2>&1 &
+              BASE_PID=$!
+            fi
           fi
+
+          # Primero sin gate: la comparación necesita los reportes de la base terminados.
+          # shellcheck disable=SC2086
+          node scripts/evaluate-skills.mjs --timeout-ms 180000 --out-dir "$HEAD_OUT" $TARGET_SKILLS
+
+          if [ -n "${BASE_PID:-}" ]; then
+            wait "$BASE_PID" || echo "::warning::La evaluación de la rama base falló; sus skills sin reporte se tratan como nuevos."
+            cat "${RUNNER_TEMP}/eval-base.log"
+          fi
+
+          # shellcheck disable=SC2086
+          node scripts/evaluate-skills.mjs --gate critical --from-reports --out-dir "$HEAD_OUT" \
+            --summary-file "${RUNNER_TEMP}/eval-summary.md" "${COMPARE[@]}" $TARGET_SKILLS
 
       - name: Publicar resumen en Step Summary
         if: always()
@@ -135,5 +164,5 @@ jobs:
       - name: Aplicar quality gate crítico
         if: steps.eval.outcome == 'failure'
         run: |
-          echo "La evaluación detectó hallazgos críticos de seguridad, secretos o esquema."
+          echo "La evaluación detectó hallazgos críticos nuevos de seguridad, secretos o esquema."
           exit 1

@@ -1,8 +1,8 @@
 ---
 import Base from '../../layouts/Base.astro';
-import CopyCommand from '../../components/CopyCommand.astro';
+import InstallTabs from '../../components/InstallTabs.astro';
 import SkillEvaluation from '../../components/SkillEvaluation.astro';
-import { getSkills, commands, githubUrl, shortDescription, type Skill } from '../../lib/skills';
+import { getSkills, installOne, githubUrl, shortDescription, type Skill } from '../../lib/skills';
 import { marked } from 'marked';
 import sanitizeHtml from 'sanitize-html';
 
@@ -44,9 +44,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <article>
       <h1>{skill.name}</h1>
       <p class="lead">{skill.description}</p>
-      <CopyCommand label="Instalar en este proyecto" command={commands.one(skill.name)} />
-      <CopyCommand label="Instalar global para Claude Code" command={commands.claude(skill.name)} />
-      <CopyCommand label="Instalar global para GitHub Copilot" command={commands.copilot(skill.name)} />
+      <InstallTabs {...installOne(skill.name)} />
       {skill.evaluation && <SkillEvaluation evaluation={skill.evaluation} />}
       <details class="skillmd">
         <summary>Ver SKILL.md</summary>

@@ -1,16 +1,35 @@
 ---
 import Base from '../layouts/Base.astro';
 import SkillCard from '../components/SkillCard.astro';
-import CopyCommand from '../components/CopyCommand.astro';
-import { getSkills, commands, config } from '../lib/skills';
+import InstallTabs from '../components/InstallTabs.astro';
+import { getSkills, installAll, config } from '../lib/skills';
 const skills = getSkills();
 ---
 <Base>
   <section class="hero">
     <h1>{config.title}</h1>
     <p class="lead">{config.tagline}</p>
-    <CopyCommand label="Instalar todos" command={commands.all()} />
-    <p class="hint">Requiere Node 18+. El CLI te pregunta en qué agente instalar (Claude Code, Cursor, Codex…).</p>
+    <InstallTabs {...installAll} />
+  </section>
+
+  <section class="why" aria-labelledby="why-title">
+    <h2 id="why-title">Por qué recomiendo APM</h2>
+    <p>Trata lo que carga tu agente como dependencias del proyecto, igual que npm o Maven con tus librerías.</p>
+    <dl>
+      <div>
+        <dt>Un solo manifiesto</dt>
+        <dd>Skills, plugins y servidores MCP se declaran juntos en <code>apm.yml</code>. Tu equipo los instala con <code>apm install</code>.</dd>
+      </div>
+      <div>
+        <dt>Revisión al instalar</dt>
+        <dd>Busca caracteres Unicode ocultos, que pueden esconder instrucciones, y bloquea los hallazgos críticos.</dd>
+      </div>
+      <div>
+        <dt>Control en CI</dt>
+        <dd><code>apm audit --ci</code> detecta si alguien modificó lo instalado y hace fallar el pull request.</dd>
+      </div>
+    </dl>
+    <p class="why-alt">¿Solo quieres probar un skill? <code>npx skills</code> también funciona y no necesita instalar otro CLI.</p>
   </section>
 
   <section class="catalog">

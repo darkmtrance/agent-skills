@@ -1,0 +1,52 @@
+---
+import CopyCommand from './CopyCommand.astro';
+
+interface Command { label: string; command: string }
+interface Props { apm: Command[]; npx: Command[] }
+const { apm, npx } = Astro.props;
+---
+<div class="install">
+  <div class="tabs" role="tablist" aria-label="Gestor de instalación">
+    <button type="button" role="tab" id="tab-apm" aria-controls="panel-apm" aria-selected="true">
+      APM <span class="tab-badge">Recomendado</span>
+    </button>
+    <button type="button" role="tab" id="tab-npx" aria-controls="panel-npx" aria-selected="false" tabindex="-1">
+      npx skills
+    </button>
+  </div>
+  <div role="tabpanel" id="panel-apm" aria-labelledby="tab-apm">
+    {apm.map((c) => <CopyCommand {...c} />)}
+    <p class="hint">
+      Requiere el CLI de <a href="https://microsoft.github.io/apm/quickstart/" target="_blank" rel="noopener">APM</a>:{' '}
+      <code>pip install apm-cli</code>. Fija la versión y la registra en <code>apm.lock.yaml</code>.
+    </p>
+  </div>
+  <div role="tabpanel" id="panel-npx" aria-labelledby="tab-npx" hidden>
+    {npx.map((c) => <CopyCommand {...c} />)}
+    <p class="hint">Requiere Node 18+. El CLI te pregunta en qué agente instalar (Claude Code, Cursor, Codex…).</p>
+  </div>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.install [role="tab"]')];
+
+  function select(tab: HTMLButtonElement) {
+    for (const t of tabs) {
+      const active = t === tab;
+      t.setAttribute('aria-selected', String(active));
+      t.tabIndex = active ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')!)!.hidden = !active;
+    }
+  }
+
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+</script>

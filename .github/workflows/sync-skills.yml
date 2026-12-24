@@ -42,6 +42,16 @@ jobs:
             node scripts/sync-skills.mjs --summary-file "${RUNNER_TEMP}/sync-summary.md"
           fi
 
+      - name: Añadir recordatorio de versión al PR
+        run: |
+          cat >> "${RUNNER_TEMP}/sync-summary.md" <<'EOF'
+
+          ### Publicar la nueva versión
+
+          - [ ] Subir `version` en `apm.yml` y añadir la entrada en `CHANGELOG.md` (en este PR).
+          - [ ] Tras el merge, crear y publicar el tag `v<versión>`. Los comandos de APM del catálogo apuntan a ese tag.
+          EOF
+
       - name: Verificar build del catálogo
         working-directory: site
         run: |

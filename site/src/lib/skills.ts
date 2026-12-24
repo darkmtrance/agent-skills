@@ -15,6 +15,13 @@ export const config = JSON.parse(readFileSync(join(ROOT, 'skills.config.json'), 
   tagline: string;
 };
 
+/** Versión del paquete en apm.yml; debe existir como tag git `v<versión>`. */
+export const packageVersion = (() => {
+  const { data } = matter(`---\n${readFileSync(join(ROOT, 'apm.yml'), 'utf8')}\n---\n`);
+  if (!data.version) throw new Error('apm.yml: falta "version"');
+  return String(data.version);
+})();
+
 export interface SkillSource {
   repo: string;
   branch?: string;
@@ -226,12 +233,24 @@ export function getSkills(): Skill[] {
   return cache;
 }
 
-export const commands = {
-  all: () => `npx skills add ${config.repo}`,
-  list: () => `npx skills add ${config.repo} --list`,
-  one: (name: string) => `npx skills add ${config.repo} --skill ${name}`,
-  claude: (name: string) => `npx skills add ${config.repo} --skill ${name} -g -a claude-code`,
-  copilot: (name: string) => `npx skills add ${config.repo} --skill ${name} -g -a github-copilot`,
+const NPX = `npx skills add ${config.repo}`;
+const APM = `apm install ${config.repo}#v${packageVersion}`;
+
+export const installAll = {
+  apm: [{ label: 'Instalar todos', command: APM }],
+  npx: [{ label: 'Instalar todos', command: NPX }],
+};
+
+export const installOne = (name: string) => {
+  const variants = (base: string, claude: string, copilot: string) => [
+    { label: 'Instalar en este proyecto', command: `${base} --skill ${name}` },
+    { label: 'Instalar global para Claude Code', command: `${base} --skill ${name} -g ${claude}` },
+    { label: 'Instalar global para GitHub Copilot', command: `${base} --skill ${name} -g ${copilot}` },
+  ];
+  return {
+    apm: variants(APM, '-t claude', '-t copilot'),
+    npx: variants(NPX, '-a claude-code', '-a github-copilot'),
+  };
 };
 
 export const githubUrl = (name?: string) =>

@@ -45,6 +45,9 @@ No agregues un skill solo dentro de `site/dist/` ni mantengas otra copia de su `
 - [`README.md`](../../README.md): describe cómo agregar favoritos, sincronizar externos y desarrollar el sitio localmente.
 - [`skills.config.json`](../../skills.config.json): configura el repositorio, la rama y el texto del catálogo.
 - [`skills.sources.json`](../../skills.sources.json): declara los repositorios origen de los skills externos.
+- [`apm.yml`](../../apm.yml): declara el paquete para APM; su `version` define el tag que usan los comandos del catálogo.
+- [`scripts/check-release.mjs`](../../scripts/check-release.mjs): comprueba que `apm.yml` y `CHANGELOG.md` declaran la misma versión.
+- [`.github/workflows/validate-apm.yml`](../../.github/workflows/validate-apm.yml): instala el paquete con APM en Pull Requests y lo audita.
 - [`scripts/sync-skills.mjs`](../../scripts/sync-skills.mjs): sincroniza `skills/<nombre>/` desde los repositorios declarados en `skills.sources.json`.
 - [`scripts/evaluate-skills.mjs`](../../scripts/evaluate-skills.mjs): ejecuta `NVIDIA/SkillEvaluator` (Tier 1, sin API key) sobre `skills/<nombre>/` y escribe reportes normalizados en `site/.eval-reports/` (fuera de `skills/` y sin commitear).
 - [`scripts/save-deep-eval.mjs`](../../scripts/save-deep-eval.mjs): guarda snapshots opcionales de Tier 2 / Tier 3 en `evaluations/<nombre>/deep.json`.

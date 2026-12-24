@@ -4,7 +4,29 @@ Repositorio y catálogo web de los skills para agentes de IA que uso. Cada skill
 
 ## Instalar
 
-Con el CLI [`skills`](https://www.npmjs.com/package/skills) (Node 18+):
+### Con APM (recomendado)
+
+[APM](https://github.com/microsoft/apm) declara skills, plugins y servidores MCP en un solo `apm.yml`, bloquea Unicode oculto crítico al instalar y permite comprobar en CI que nadie modificó lo instalado (`apm audit --ci`).
+
+```bash
+pip install apm-cli
+
+# todos
+apm install darkmtrance/agent-skills#v1.0.0
+
+# un skill
+apm install darkmtrance/agent-skills#v1.0.0 --skill archify
+
+# global para Claude Code
+apm install darkmtrance/agent-skills#v1.0.0 --skill archify -g -t claude
+
+# global para GitHub Copilot
+apm install darkmtrance/agent-skills#v1.0.0 --skill archify -g -t copilot
+```
+
+### Con npx skills
+
+Útil para probar un skill sin instalar otro CLI. Usa [`skills`](https://www.npmjs.com/package/skills) (Node 18+):
 
 ```bash
 # ver qué hay
@@ -29,6 +51,21 @@ npx skills add darkmtrance/agent-skills
 2. Si proviene de un repositorio externo, regístralo en `skills.sources.json` (con `repo`, opcionalmente `branch` y `path`) para que se sincronice automáticamente.
 3. Conserva el LICENSE y la autoría originales.
 4. Haz commit y push a `main`. GitHub Actions regenera y publica el sitio.
+
+## Publicar una versión
+
+Los comandos de APM del catálogo apuntan al tag `v<versión>`, y la versión se lee de `apm.yml`. Si el tag no existe, esos comandos fallan.
+
+1. Sube `version` en `apm.yml`, añade la entrada en `CHANGELOG.md` y actualiza el tag en los ejemplos de este README.
+2. Comprueba que coinciden: `node scripts/check-release.mjs`.
+3. Haz commit y publica el commit y el tag juntos:
+
+```bash
+git tag -a v1.0.0 -m "v1.0.0"
+git push --follow-tags
+```
+
+En Pull Requests, [`.github/workflows/validate-apm.yml`](.github/workflows/validate-apm.yml) instala el paquete con APM en un proyecto temporal y lo audita.
 
 ## Sincronizar skills externos
 

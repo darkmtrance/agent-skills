@@ -6,10 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DiagnosticError, fail, receipt } from '../core/index.mjs';
+import { outputEntry, withAnalysisOutput, writeCheckOutputs } from '../lib/output.mjs';
 import { baselineCommand, taskCommand } from '../lib/task-command.mjs';
 
 export const USAGE = `Usage:
-  archify code-analysis check <repo-root> [--language ts|py|java|go|rust|c|cpp] [--config file.json]
+  archify code-analysis check <repo-root> [--language ts|py|java|kotlin|go|rust|c|cpp] [--config file.json]
                               [--ir architecture.json [--map overlay-map.json]]
                               [--baseline baseline.json] [--compare findings.json] [--out dir]
                               [--fail-on error|warning|info|never] [--new-only]
@@ -59,10 +60,9 @@ export function parseCheckArgs(argv) {
 
 export async function runCheck(argv) {
   const { repo, options } = parseCheckArgs(argv);
-  const { extractFacts, buildGraph, evaluateGraph, loadBaseline, saveBaseline, loadPrevious, readJsonInput, stableJson, reviewSummary } = await import('../lib/analysis.mjs');
-  const { reviewFindings, baselineFrom, acceptFinding, revokeFinding, isOpen } = await import('../lib/review.mjs');
-  const { buildOverview, findingWhere } = await import('../overlay/overview.mjs');
-  const { alignDiagram, findingModules } = await import('../overlay/inject.mjs');
+  const out = options['--out'] ? path.resolve(options['--out']) : null;
+  const { extractFacts, buildGraph, evaluateGraph, loadBaseline, saveBaseline, loadPrevious, readJsonInput } = await import('../lib/analysis.mjs');
+  const { baselineFrom, acceptFinding, revokeFinding } = await import('../lib/review.mjs');
 
   const root = path.resolve(repo);
   const baselineFile = options['--baseline'] ? path.resolve(options['--baseline']) : null;
@@ -96,11 +96,9 @@ export async function runCheck(argv) {
       }
     }
   }
-  const out = options['--out'] ? path.resolve(options['--out']) : null;
-  const previousFile = options['--compare'] ? path.resolve(options['--compare']) : out ? path.join(out, 'findings.json') : null;
-  if (options['--compare'] && !fs.existsSync(previousFile)) fail('cli/input-invalid', `Not a file: ${options['--compare']}`, { subject: { option: '--compare' }, supportedFixes: ['pass the findings.json of an earlier run'] });
-  // An explicit --compare must be readable; the automatic one in --out is optional.
-  const previous = loadPrevious(previousFile, { strict: Boolean(options['--compare']) });
+  const compare = options['--compare'] ? path.resolve(options['--compare']) : null;
+  if (compare && !fs.existsSync(compare)) fail('cli/input-invalid', `Not a file: ${options['--compare']}`, { subject: { option: '--compare' }, supportedFixes: ['pass the findings.json of an earlier run'] });
+  const explicitPrevious = compare ? loadPrevious(compare, { strict: true }) : null;
 
   const { facts, config, otherLanguages } = extractFacts(root, { language: options['--language'] || null, config: options['--config'] || null });
   const graph = buildGraph(facts, config);
@@ -121,7 +119,26 @@ export async function runCheck(argv) {
     return { exitCode: 0, receipt: receipt('ok', { command: 'check', action: 'update-baseline', baseline: baselineFile, entries: doc.accepted.length, kept, added: doc.accepted.length - kept, dropped: existing ? existing.accepted.length - kept : 0 }) };
   }
 
-  const review = reviewFindings(findings.diagnostics, { baseline: loadBaseline(baselineFile), previous, analysis: findings.analysis, files: [...facts.files, ...(findings.externalEvidence || [])].map((f) => f.path) });
+  const finish = lock => finishCheck({ root, out, options, irDoc, mapDoc, baselineFile, explicitPrevious, facts, config, otherLanguages, graph, findings, lock });
+  return out ? withAnalysisOutput(out, finish) : finish(null);
+}
+
+async function finishCheck({ root, out, options, irDoc, mapDoc, baselineFile, explicitPrevious, facts, config, otherLanguages, graph, findings, lock }) {
+  const { loadBaseline, loadPrevious, stableJson, reviewSummary } = await import('../lib/analysis.mjs');
+  const { reviewAnalysis, isOpen, repositoryScopeChanged } = await import('../lib/review.mjs');
+  const { buildOverview, findingWhere } = await import('../overlay/overview.mjs');
+  const { alignDiagram, findingModules } = await import('../overlay/inject.mjs');
+  let previous = explicitPrevious;
+  if (!previous && out) {
+    const file = path.join(out, 'findings.json');
+    if (outputEntry(file)) previous = loadPrevious(file);
+  }
+  if (previous && options['--new-only'] && repositoryScopeChanged(previous.repository, findings.repository)) {
+    fail('check/comparison-source-mismatch', 'The previous findings refer to a different analyzed repository or subtree.', {
+      supportedFixes: ['compare findings from the same repository and analysis root'],
+    });
+  }
+  const review = reviewAnalysis(findings, facts, { baseline: loadBaseline(baselineFile), previous });
   if (options['--new-only'] && review.comparison && (findings.analysis.external?.length || previous?.analysis?.external?.length) && review.comparison.comparable !== true) {
     fail('external/comparison-unverified', 'New-only gating requires comparable external reports.', { evidence: { reasons: review.comparison.reasons }, supportedFixes: ['provide matching tool versions, rule configuration, complete scan scope and source-bound reports', 'run a full check without --new-only to inspect the available diagnostics'] });
   }
@@ -133,11 +150,6 @@ export async function runCheck(argv) {
     : findings.diagnostics.map((d) => ({ ...d, ...(review.findings[d.id] ? { review: review.findings[d.id] } : {}), moduleIds: findingModules(d, fileModule), componentIds: [] }));
   const overview = buildOverview({ findings: listed, graph, facts, unmapped: alignment ? alignment.unmapped : [], ambiguousModules: alignment ? alignment.ambiguousModules : [], run, diagram: Boolean(alignment) });
 
-  if (out) {
-    fs.mkdirSync(out, { recursive: true });
-    for (const [name, doc] of [['raw-facts', facts], ['module-graph', graph], ['findings', findings], ['review', review], ['overview', overview]]) fs.writeFileSync(path.join(out, `${name}.json`), stableJson(doc));
-  }
-
   const failOn = options['--fail-on'];
   const newOnly = Boolean(options['--new-only']);
   const failing = failOn === 'never' ? [] : findings.diagnostics.filter((d) => SEVERITY[d.severity] <= SEVERITY[failOn]
@@ -146,7 +158,7 @@ export async function runCheck(argv) {
     // finding counts as new: a missing artifact must not pass the gate.
     && (!newOnly || !review.comparison || review.findings[d.id]?.since === 'new'));
   const status = failing.length ? 'failed' : 'ok';
-  return {
+  const result = {
     exitCode: failing.length ? 1 : 0,
     receipt: receipt(status, {
       command: 'check', root, out,
@@ -211,6 +223,13 @@ export async function runCheck(argv) {
       },
     }),
   };
+  if (lock) {
+    // The implicit comparison reads findings.json. Publish it last, after
+    // every other artifact and the CLI receipt are ready.
+    const documents = [['raw-facts', facts], ['module-graph', graph], ['review', review], ['overview', overview], ['findings', findings]];
+    writeCheckOutputs(out, lock, documents.map(([name, doc]) => [`${name}.json`, stableJson(doc)]));
+  }
+  return result;
 }
 
 export { findingWhere as where } from '../overlay/overview.mjs';
@@ -252,7 +271,7 @@ export function formatText(r) {
   const c = r.counts;
   lines.push(`Code analysis: ${r.verdict} — ${c.findings} finding${c.findings === 1 ? '' : 's'} (${c.error} error, ${c.warning} warning, ${c.info} info open; ${c.accepted} accepted)`);
   if (c.acceptedErrors) lines.push(`  ${c.acceptedErrors} accepted error${c.acceptedErrors === 1 ? ' is' : 's are'} still present: the baseline keeps ${c.acceptedErrors === 1 ? 'it' : 'them'} from failing this run, the finding${c.acceptedErrors === 1 ? '' : 's'} remain${c.acceptedErrors === 1 ? 's' : ''}.`);
-  lines.push(`  ${({ py: 'Python', ts: 'JS/TS', java: 'Java', go: 'Go', rust: 'Rust', c: 'C', cpp: 'C++' })[r.language] || r.language} · ${r.files} files · rules: ${r.rules.join(', ')}`);
+  lines.push(`  ${({ py: 'Python', ts: 'JS/TS', java: 'Java', kotlin: 'Kotlin', go: 'Go', rust: 'Rust', c: 'C', cpp: 'C++' })[r.language] || r.language} · ${r.files} files · rules: ${r.rules.join(', ')}`);
   if (['c', 'cpp'].includes(r.coverage?.languageScope?.language)) {
     const scope = r.coverage.languageScope;
     lines.push(`  Compilation database: ${scope.build.units.length} translation units · ${scope.excludedFiles.length} source files without commands · ${r.coverage.parseErrors.length} parse failures`);
@@ -357,19 +376,21 @@ function formatTerminalJson(document) {
   return JSON.stringify(document, null, 2).replace(/[\u007f-\u009f]/g, escapeTerminalControl);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
+export async function runCheckCli(args, output = console) {
   const json = args.includes('--json');
-  if (!args.length || args[0] === '--help' || args[0] === '-h') console.log(USAGE);
-  else {
-    runCheck(args).then(({ exitCode, receipt: r }) => {
-      console.log(json ? formatTerminalJson(r) : formatText(r));
-      process.exitCode = exitCode;
-    }).catch((error) => {
-      const diagnostics = error instanceof DiagnosticError ? error.diagnostics : [{ code: 'internal/unclassified', severity: 'error', message: error.message, subject: {}, evidence: {}, supportedFixes: [] }];
-      if (json) console.log(formatTerminalJson(receipt('error', { command: 'check', diagnostics })));
-      else console.error(diagnostics.map(formatTerminalDiagnostic).join('\n'));
-      process.exitCode = 2;
-    });
+  if (!args.length || args[0] === '--help' || args[0] === '-h') { output.log(USAGE); return 0; }
+  try {
+    const { exitCode, receipt: r } = await runCheck(args);
+    output.log(json ? formatTerminalJson(r) : formatText(r));
+    return exitCode;
+  } catch (error) {
+    const diagnostics = error instanceof DiagnosticError ? error.diagnostics : [{ code: 'internal/unclassified', severity: 'error', message: error.message, subject: {}, evidence: {}, supportedFixes: [] }];
+    if (json) output.log(formatTerminalJson(receipt('error', { command: 'check', diagnostics })));
+    else output.error(diagnostics.map(formatTerminalDiagnostic).join('\n'));
+    return 2;
   }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await runCheckCli(process.argv.slice(2));
 }

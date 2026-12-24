@@ -20,7 +20,7 @@ Plan para habilitar [**Microsoft APM**](https://github.com/microsoft/apm) en `da
   license: MIT
   ```
 - [x] Crear `CHANGELOG.md` con la versión inicial `1.0.0` listando los 6 skills actuales (`archify`, `confluent-skill-reviewer`, `create-doc`, `impeccable`, `organize-docs`, `security-audit`).
-- [ ] Crear y publicar el primer tag SemVer `v1.0.0` alineado con `version` en `apm.yml`:
+- [x] Crear y publicar el primer tag SemVer `v1.0.0` alineado con `version` en `apm.yml`:
   ```bash
   git tag -a v1.0.0 -m "v1.0.0"
   git push --follow-tags
@@ -29,7 +29,7 @@ Plan para habilitar [**Microsoft APM**](https://github.com/microsoft/apm) en `da
 ## Fase 2 — Validación local y prueba como consumidor
 
 - [x] Instalar APM localmente (`pip install apm-cli` o el instalador oficial de `microsoft/apm`).
-- [ ] Probar en un repositorio consumidor de prueba (hecho contra `main`; falta repetirlo con `#v1.0.0` cuando exista el tag):
+- [x] Probar en un repositorio consumidor de prueba:
   ```bash
   apm init -y
   apm install darkmtrance/agent-skills#v1.0.0 --skill create-doc

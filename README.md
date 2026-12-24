@@ -12,16 +12,16 @@ Repositorio y catálogo web de los skills para agentes de IA que uso. Cada skill
 pip install apm-cli
 
 # todos
-apm install darkmtrance/agent-skills#v1.0.0
+apm install darkmtrance/agent-skills#v1.1.0
 
 # un skill
-apm install darkmtrance/agent-skills#v1.0.0 --skill archify
+apm install darkmtrance/agent-skills#v1.1.0 --skill archify
 
 # global para Claude Code
-apm install darkmtrance/agent-skills#v1.0.0 --skill archify -g -t claude
+apm install darkmtrance/agent-skills#v1.1.0 --skill archify -g -t claude
 
 # global para GitHub Copilot
-apm install darkmtrance/agent-skills#v1.0.0 --skill archify -g -t copilot
+apm install darkmtrance/agent-skills#v1.1.0 --skill archify -g -t copilot
 ```
 
 ### Con npx skills
@@ -61,7 +61,7 @@ Los comandos de APM del catálogo apuntan al tag `v<versión>`, y la versión se
 3. Haz commit y publica el commit y el tag juntos:
 
 ```bash
-git tag -a v1.0.0 -m "v1.0.0"
+git tag -a v1.1.0 -m "v1.1.0"
 git push --follow-tags
 ```
 

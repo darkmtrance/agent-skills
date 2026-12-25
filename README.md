@@ -1,6 +1,6 @@
 # Mis skills favoritos
 
-Repositorio y catálogo web de los skills para agentes de IA que uso. Cada skill vive en `skills/<nombre>/SKILL.md`, y el sitio en `site/` se genera a partir de esas carpetas.
+Repositorio y catálogo web de los skills para agentes de IA que uso. Cada skill vive en `skills/<nombre>/SKILL.md`, y el sitio en `site/` se genera a partir de esas carpetas. El catálogo también muestra [herramientas con instalador propio](#herramientas-recomendadas), que no se copian a `skills/`.
 
 ## Instalar
 
@@ -81,6 +81,14 @@ graphify install --platform copilot
 3. Conserva el LICENSE y la autoría originales.
 4. Haz commit y push a `main`. GitHub Actions regenera y publica el sitio.
 
+### Agregar una herramienta con instalador propio
+
+Si los skills los instala su propio CLI, no los copies a `skills/`:
+
+1. Añade una entrada en `site/src/lib/tools.ts` con su licencia, autoría, repo, requisitos y comandos oficiales. De ahí salen la tarjeta y la ficha `/tools/<nombre>/`.
+2. Añádela a [Herramientas recomendadas](#herramientas-recomendadas).
+3. Haz commit y push a `main`. No hace falta publicar una versión, porque el paquete de APM no cambia.
+
 ## Publicar una versión
 
 Los comandos de APM del catálogo apuntan al tag `v<versión>`, y la versión se lee de `apm.yml`. Si el tag no existe, esos comandos fallan.
@@ -152,8 +160,8 @@ Para el primer deploy, en GitHub ve a **Settings → Pages → Source: GitHub Ac
 | Skill | Autor / origen | Licencia |
 |---|---|---|
 | archify | tt-a1i | Apache-2.0 (ver `skills/archify/LICENSE`, `NOTICE`) |
-| impeccable | pbakaus | Apache 2.0 |
-| security-audit | Cloudflare | ver repo origen (`cloudflare/security-audit-skill`) |
-| confluent-skill-reviewer | Confluent | ver repo origen (`confluentinc/agent-skills`) |
+| impeccable | pbakaus | Apache-2.0 (`pbakaus/impeccable`) |
+| security-audit | Cloudflare | MIT (`cloudflare/security-audit-skill`) |
+| confluent-skill-reviewer | Confluent | Apache-2.0 (`confluentinc/agent-skills`) |
 | create-doc | propio (inspirado en CodelyTV/agent-harness, MIT) | MIT |
 | organize-docs | propio | MIT |

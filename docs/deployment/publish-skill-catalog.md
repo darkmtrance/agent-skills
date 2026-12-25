@@ -37,6 +37,7 @@ No agregues un skill solo dentro de `site/dist/` ni mantengas otra copia de su `
 
 ## Excepciones
 
+- Las herramientas que instalan sus skills con su propio CLI (OpenSpec, graphify) no se copian a `skills/`: se declaran en `site/src/lib/tools.ts` y aparecen con la etiqueta «Requiere CLI». No forman parte del paquete de APM ni pasan por la evaluación.
 - Para probar cambios visuales o de generación, puede ejecutarse `npm run dev` o `npm run build` localmente.
 - Antes del primer despliegue, GitHub Pages debe configurarse en el repositorio con `GitHub Actions` como fuente.
 
@@ -57,6 +58,7 @@ No agregues un skill solo dentro de `site/dist/` ni mantengas otra copia de su `
 - [`.github/workflows/sync-skills.yml`](../../.github/workflows/sync-skills.yml): ejecuta la sincronización semanal o manual y abre un Pull Request si hay cambios.
 - [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml): genera los reportes Tier 1 al vuelo, regenera el sitio y lo publica al cambiar `main`.
 - [`site/src/lib/skills.ts`](../../site/src/lib/skills.ts): lee las carpetas de `skills/`, los reportes de `site/.eval-reports/` y los snapshots de `evaluations/` para generar los datos del catálogo.
+- [`site/src/lib/tools.ts`](../../site/src/lib/tools.ts): declara las herramientas con instalador propio, sus requisitos y sus comandos.
 
 ## Relacionado
 

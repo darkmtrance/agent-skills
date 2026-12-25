@@ -47,13 +47,31 @@ npx skills add darkmtrance/agent-skills
 
 ## Herramientas recomendadas
 
-[OpenSpec](https://github.com/Fission-AI/OpenSpec) (MIT) no está en `skills/` porque trae su propio instalador, que genera sus skills en el agente que elijas. Requiere Node 22.20 o superior:
+No están en `skills/` porque traen su propio instalador, que añade sus skills al agente que elijas.
+
+### OpenSpec
+
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) (MIT) sirve para acordar con el agente qué se va a construir antes de escribir código. Requiere Node 22.20 o superior:
 
 ```bash
 npm install -g @fission-ai/openspec@latest
 
 # dentro de tu proyecto
 openspec init
+```
+
+### graphify
+
+[graphify](https://github.com/Graphify-Labs/graphify) (Apache-2.0) convierte el proyecto en un grafo que el agente puede consultar. Requiere [uv](https://docs.astral.sh/uv/) y Python 3.11.5 a 3.14. El paquete se llama `graphifyy`, con doble «y»:
+
+```bash
+uv tool install graphifyy
+
+# Claude Code
+graphify install
+
+# GitHub Copilot CLI
+graphify install --platform copilot
 ```
 
 ## Agregar un favorito

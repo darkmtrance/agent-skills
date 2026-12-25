@@ -45,15 +45,27 @@ const skills = getSkills();
   </section>
 
   <section class="tools" aria-labelledby="tools-title">
-    <h2 id="tools-title">También uso OpenSpec</h2>
-    <p>
-      <a href="https://github.com/Fission-AI/OpenSpec" target="_blank" rel="noopener">OpenSpec</a> te hace acordar con el agente
-      qué se va a construir antes de escribir código. No está en el catálogo porque trae su propio instalador, que añade
-      sus skills al agente que elijas.
-    </p>
-    <CopyCommand label="1. Instalar el CLI" command="npm install -g @fission-ai/openspec@latest" />
-    <CopyCommand label="2. Activarlo en tu proyecto" command="openspec init" />
-    <p class="hint">Requiere Node 22.20 o superior. Después, pide el primer cambio con <code>/openspec-propose</code>.</p>
+    <h2 id="tools-title">Herramientas que también uso</h2>
+    <p>No están en el catálogo porque traen su propio instalador, que añade sus skills al agente que elijas.</p>
+    <div class="tools-grid">
+      <article>
+        <h3><a href="https://github.com/Fission-AI/OpenSpec" target="_blank" rel="noopener">OpenSpec</a></h3>
+        <p>Acuerdas con el agente qué se va a construir antes de escribir código.</p>
+        <CopyCommand label="1. Instalar el CLI" command="npm install -g @fission-ai/openspec@latest" />
+        <CopyCommand label="2. Activarlo en tu proyecto" command="openspec init" />
+        <p class="hint">Requiere Node 22.20 o superior. Después, pide el primer cambio con <code>/openspec-propose</code>.</p>
+      </article>
+      <article>
+        <h3><a href="https://github.com/Graphify-Labs/graphify" target="_blank" rel="noopener">graphify</a></h3>
+        <p>Convierte tu proyecto en un grafo que el agente consulta en vez de buscar archivo por archivo.</p>
+        <CopyCommand label="1. Instalar el CLI" command="uv tool install graphifyy" />
+        <CopyCommand label="2. Añadirlo a Claude Code" command="graphify install" />
+        <p class="hint">
+          Requiere <a href="https://docs.astral.sh/uv/" target="_blank" rel="noopener">uv</a> y Python 3.11.5 a 3.14. El paquete se
+          escribe con doble «y». Para Copilot CLI, añade <code>--platform copilot</code> al paso 2. Después, crea el grafo con <code>/graphify .</code>
+        </p>
+      </article>
+    </div>
   </section>
 
   <script>

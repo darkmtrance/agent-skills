@@ -102,11 +102,14 @@ h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -
 .why dd { color: var(--muted); }
 .why .why-alt { font-size: 0.9rem; margin: 20px 0 0; }
 
-.tools { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--border); max-width: 760px; }
+.tools { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--border); }
 .tools h2 { font-size: 1.25rem; margin: 0 0 6px; }
-.tools > p { color: var(--muted); margin: 0 0 18px; max-width: 65ch; }
-.tools > p a { color: var(--text); }
-.tools > .hint { margin: 12px 0 0; }
+.tools h3 { font-size: 1.1rem; margin: 0 0 4px; }
+.tools p { color: var(--muted); margin: 0 0 18px; max-width: 65ch; }
+.tools p a { color: var(--text); }
+.tools .hint { margin: 12px 0 0; }
+.tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 36px 40px; margin-top: 28px; }
+.tools-grid article { min-width: 0; }
 
 .catalog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 24px 0 18px; flex-wrap: wrap; }
 .catalog-head h2 { margin: 0; font-size: 1.1rem; color: var(--muted); font-weight: 500; }

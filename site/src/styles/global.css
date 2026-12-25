@@ -102,14 +102,10 @@ h1 { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1.05; letter-spacing: -
 .why dd { color: var(--muted); }
 .why .why-alt { font-size: 0.9rem; margin: 20px 0 0; }
 
-.tools { margin-top: 56px; padding-top: 32px; border-top: 1px solid var(--border); }
-.tools h2 { font-size: 1.25rem; margin: 0 0 6px; }
-.tools h3 { font-size: 1.1rem; margin: 0 0 4px; }
-.tools p { color: var(--muted); margin: 0 0 18px; max-width: 65ch; }
-.tools p a { color: var(--text); }
-.tools .hint { margin: 12px 0 0; }
-.tools-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 36px 40px; margin-top: 28px; }
-.tools-grid article { min-width: 0; }
+.pill.cli-pill { color: var(--text); background: var(--surface-2); font-weight: 600; }
+.tool-note { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.tool-note p { margin: 2px 0 0; color: var(--muted); font-size: 0.95rem; }
+.tool-link { margin-top: 20px; }
 
 .catalog-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 24px 0 18px; flex-wrap: wrap; }
 .catalog-head h2 { margin: 0; font-size: 1.1rem; color: var(--muted); font-weight: 500; }
@@ -231,7 +227,7 @@ dd { margin: 0; }
 .site-footer { max-width: 1120px; margin: 0 auto; padding: 32px 24px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--border); }
 
 @media (max-width: 820px) {
-  .detail { grid-template-columns: 1fr; gap: 24px; }
+  .detail { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .detail aside { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,18 @@
+---
+import type { Tool } from '../lib/tools';
+interface Props { tool: Tool }
+const { tool } = Astro.props;
+const href = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/tools/${tool.name}/`;
+---
+<a class="card" href={href} data-search={`${tool.name} ${tool.description}`.toLowerCase()}>
+  <div class="card-head">
+    <h3>{tool.name}</h3>
+    <div class="card-pills"><span class="pill cli-pill">Requiere CLI</span></div>
+  </div>
+  <p>{tool.description}</p>
+  <div class="card-meta">
+    <span>{tool.license}</span>
+    <span>Instalador propio</span>
+    <span>por {tool.author}</span>
+  </div>
+</a>

@@ -47,7 +47,7 @@ npx skills add darkmtrance/agent-skills
 
 ## Herramientas recomendadas
 
-No están en `skills/` porque traen su propio instalador, que añade sus skills al agente que elijas.
+No están en `skills/` porque traen su propio instalador, que añade sus skills al agente que elijas. En la web aparecen en el catálogo con la etiqueta «Requiere CLI»; sus datos están en `site/src/lib/tools.ts`.
 
 ### OpenSpec
 

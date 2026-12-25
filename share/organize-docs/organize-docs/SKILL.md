@@ -1,95 +1,131 @@
 ---
 name: organize-docs
-description: "Ordena la documentación Markdown que ya existe en un repo: hace inventario de los .md (docs/, raíz, AGENTS.md, CLAUDE.md, .github/copilot-instructions.md, .github/instructions/*.instructions.md, READMEs internos), detecta convenciones duplicadas, contradictorias o mezcladas en documentos monolíticos, valida las instrucciones de Copilot (ruta y nombre, globs de applyTo, enlaces, índice sincronizado con AGENTS.md), propone una estructura docs/<categoría>/ con un doc por convención y, cuando el usuario aprueba, mueve con git mv, divide, fusiona, corrige los enlaces y regenera el índice de AGENTS.md y de copilot-instructions.md. Úsalo cuando pidan 'ordena los docs', 'organiza la documentación', 'limpia el AGENTS.md', 'revisa el copilot-instructions', 'reestructura docs/', 'tengo muchos markdown desordenados' o 'unifica las convenciones'. Para documentar UNA convención nueva usa create-doc."
+description: "Use when reorganizing existing Markdown docs, auditing AGENTS.md or Copilot instructions, or deduplicating conventions into docs/. For one new convention, use create-doc."
 license: MIT
-user-invocable: true
-argument-hint: "[carpeta o archivos a ordenar, por defecto todo el repo]"
 metadata:
-  version: "1.1"
+  author: darkmtrance
+  version: "1.3.0"
+  last_updated: "2026-12-17"
+  tags:
+    - documentation
+    - organization
+    - agents-md
+    - copilot-instructions
 ---
 
 # Ordenar la documentación existente
 
-El objetivo es que la documentación quede con la misma forma que deja `create-doc`: un doc por convención en `docs/<categoría>/`, con la plantilla común y un `AGENTS.md` que sirva de índice corto. **No se pierde contenido, no se rompen enlaces y no se toca nada hasta que el usuario aprueba el plan.**
+## Purpose
 
-## Reglas de seguridad
+Ordena la documentación Markdown existente en un repositorio para que quede con la misma forma que deja `create-doc`: un documento por convención en `docs/<categoría>/`, con una plantilla común y un `AGENTS.md` (y `.github/copilot-instructions.md`, si aplica) que sirva de índice corto y sincronizado.
 
-- **Antes de cambiar nada, comprueba el estado de git** (`git status`). Si hay cambios sin commitear en los `.md` que vas a tocar, pídele al usuario que los commitee o los guarde con stash. Si el proyecto no es un repo git, avísale y pídele confirmación explícita antes de seguir.
-- Mueve los archivos con `git mv`, no copiando y borrando, para conservar el historial.
-- **No inventes reglas ni ejemplos.** Al dividir o fusionar, reorganiza el texto que ya existe; solo puedes reescribirlo para que encaje en la plantilla.
-- **Las contradicciones las decide el usuario.** Nunca elijas tú entre dos versiones de una regla.
-- **Los archivos de instrucciones de agentes no se mueven fuera de su ruta obligatoria** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`): se validan y se sincronizan según [`references/instrucciones-agentes.md`](references/instrucciones-agentes.md).
-- **No toques los docs para usuarios finales** (README público, CHANGELOG, LICENSE, docs de API generadas, ADRs con fecha). Lístalos como "fuera de alcance".
+Úsalo cuando el usuario pida ordenar o reestructurar `docs/`, limpiar `AGENTS.md`, revisar `.github/copilot-instructions.md` o `.github/instructions/*.instructions.md`, o unificar convenciones dispersas y duplicadas. **No se pierde contenido, no se rompen enlaces y no se modifica ningún archivo hasta que el usuario aprueba el plan.**
 
-## Pasos
+## Prerequisites
+
+- Acceso de lectura/escritura al repositorio y al comando `git` (para comprobar el estado del árbol y mover archivos con `git mv` conservando el historial).
+- Referencias incluidas en este skill:
+  - [`references/instrucciones-agentes.md`](references/instrucciones-agentes.md)
+  - [`references/plantilla.md`](references/plantilla.md)
+  - [`references/indice.md`](references/indice.md)
+
+## Instructions
+
+### Reglas de seguridad (obligatorias antes de editar)
+
+- **Comprueba `git status` antes de cambiar nada.** Si hay cambios sin commitear en los `.md` que vas a tocar, pídele al usuario que haga commit o stash. Si el proyecto no es un repo git, avísale y pide confirmación explícita antes de seguir.
+- Mueve archivos con `git mv`, no copiando y borrando, para conservar el historial.
+- **No inventes reglas ni ejemplos.** Al dividir o fusionar, reorganiza el texto existente; solo puedes reescribirlo para que encaje en la plantilla.
+- **Las contradicciones las decide el usuario.** Nunca elijas tú entre dos versiones incompatibles de una regla.
+- **Los archivos de instrucciones de agentes no se mueven fuera de su ruta obligatoria** (`AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`): se validan y sincronizan según [`references/instrucciones-agentes.md`](references/instrucciones-agentes.md).
+- **No toques documentación para usuarios finales** (README público, CHANGELOG, LICENSE, docs de API generadas, ADRs con fecha). Lístalos como "fuera de alcance".
 
 ### 1. Inventario
 
-1. Busca todos los `.md` y `.mdx` (excluye `node_modules/`, `dist/`, `.git/` y las carpetas de skills como `.claude/skills/` o `.agents/skills/`). **Incluye `.github/`**: `copilot-instructions.md` e `instructions/*.instructions.md` viven ahí. Busca también las variantes mal ubicadas o mal escritas (`copilot-instruction.md`, `copilot-instructions.md` en la raíz).
-2. Por cada archivo anota: ruta, título, tamaño en líneas, temas que trata y enlaces entrantes y salientes. Para los entrantes, haz grep de su nombre en todo el repo, código incluido.
+1. Busca todos los `.md` y `.mdx` (excluye `node_modules/`, `dist/`, `.git/` y carpetas de skills como `.claude/skills/` o `.agents/skills/`). **Incluye `.github/`** (`copilot-instructions.md` e `instructions/*.instructions.md`) y variantes mal ubicadas o mal escritas (`copilot-instruction.md`, `copilot-instructions.md` en la raíz).
+2. Por cada archivo anota: ruta, título, tamaño en líneas, temas que trata y enlaces entrantes y salientes (para los entrantes, haz grep de su nombre en todo el repo, código incluido).
 3. Clasifica cada archivo:
-   - **Convención única**: ya trata un solo tema.
-   - **Monolítico**: mezcla varios temas y hay que dividirlo.
-   - **Duplicado**: el mismo tema aparece en otro archivo.
-   - **Contradicción**: dos archivos dicen cosas incompatibles.
-   - **Obsoleto**: nombra archivos, librerías o comandos que ya no existen en el repo (verifícalo).
-   - **Instrucciones de agente**: `AGENTS.md`, `CLAUDE.md` y los archivos de Copilot. Corre sobre ellos las validaciones de [`references/instrucciones-agentes.md`](references/instrucciones-agentes.md) y anota cada problema (ruta incorrecta, `applyTo` que no coincide con ningún archivo, enlace roto, índice desincronizado, regla incrustada).
-   - **Fuera de alcance**: ver las reglas de seguridad.
+   - **Convención única:** ya trata un solo tema.
+   - **Monolítico:** mezcla varios temas y conviene dividirlo.
+   - **Duplicado:** el mismo tema aparece en otro archivo.
+   - **Contradicción:** dos archivos dicen cosas incompatibles.
+   - **Obsoleto:** nombra archivos, librerías o comandos que ya no existen en el repo (verifícalo).
+   - **Instrucciones de agente:** `AGENTS.md`, `CLAUDE.md` y archivos de Copilot. Aplica las validaciones de [`references/instrucciones-agentes.md`](references/instrucciones-agentes.md) y anota cada problema (ruta incorrecta, `applyTo` sin coincidencias, enlace roto, índice desincronizado, regla incrustada).
+   - **Fuera de alcance:** ver reglas de seguridad.
 
-Si hay más de ~40 archivos, delega el inventario por carpetas a subagentes, si los tienes disponibles.
+Si hay más de ~40 archivos, delega el inventario por carpetas a subagentes si están disponibles.
 
 ### 2. Propuesta (sin tocar nada)
 
-Muestra al usuario un plan con lo siguiente:
+Muestra al usuario un plan con:
 
-1. **Estructura final** de `docs/` como árbol de carpetas. Reutiliza las categorías que ya existen y crea pocas nuevas, en kebab-case.
-2. **Tabla de acciones**, una fila por archivo de origen:
+1. **Estructura final** de `docs/` como árbol de carpetas. Reutiliza categorías existentes y crea pocas nuevas en `kebab-case`.
+2. **Tabla de acciones** (una fila por archivo):
+   - Acciones de documentación: `dejar`, `mover`, `renombrar`, `dividir`, `fusionar`, `adaptar a plantilla`, `marcar obsoleto`, `fuera de alcance`.
+   - Acciones de instrucciones de agente: `validar`, `sincronizar índice`, `extraer a docs`, `corregir applyTo`.
+3. **Contradicciones:** pregúntalas al usuario mostrando las dos versiones y su origen.
+4. **Obsoletos:** pregunta si se borran o se conservan con una nota.
+5. **Borrador del índice nuevo** de `AGENTS.md` y de `.github/copilot-instructions.md`, con las rutas relativas de cada uno. Si no existe `copilot-instructions.md`, pregunta si el equipo usa Copilot antes de proponer crearlo.
 
-   | Origen | Acción | Destino | Nota |
-   |---|---|---|---|
-   | `GUIDELINES.md` | dividir | `docs/testing/object-mothers.md`, `docs/backend/errores.md` | 3 temas |
-   | `docs/tests.md` | fusionar | `docs/testing/object-mothers.md` | duplica la sección "mothers" |
-   | `docs/api/naming.md` | dejar | — | ya cumple la plantilla |
-   | `copilot-instruction.md` | renombrar | `.github/copilot-instructions.md` | ruta y nombre incorrectos: Copilot no lo lee |
-   | `.github/instructions/react.instructions.md` | corregir applyTo | — | `src/**/*.jsx` no coincide con ningún archivo; el repo usa `.tsx` |
-
-   Las acciones posibles son: `dejar`, `mover`, `renombrar`, `dividir`, `fusionar`, `adaptar a plantilla`, `marcar obsoleto`, `fuera de alcance`. Para los archivos de instrucciones de agente: `validar`, `sincronizar índice`, `extraer a docs`, `corregir applyTo`.
-3. **Contradicciones**: pregúntalas con AskUserQuestion, si está disponible, mostrando las dos versiones y su origen.
-4. **Obsoletos**: pregunta si se borran o se conservan con una nota.
-5. **Borrador del índice nuevo** de `AGENTS.md` y de `.github/copilot-instructions.md`, con las rutas relativas de cada uno. Si el repo no tiene `copilot-instructions.md`, pregunta si el equipo usa Copilot antes de proponer crearlo.
-
-Espera la aprobación. El usuario puede aprobar todo o solo algunas filas.
+Espera aprobación explícita antes de aplicar cambios. El usuario puede aprobar todo o solo algunas filas.
 
 ### 3. Aplicar
 
-Sigue este orden, para que los enlaces se puedan rastrear:
+Sigue este orden para mantener trazables los enlaces:
 
-1. `git mv` de los archivos que se mueven o se renombran.
-2. Dividir los monolíticos: crea un archivo por tema con la plantilla de [`../create-doc/references/plantilla.md`](../create-doc/references/plantilla.md). Si este skill se instaló sin `create-doc`, usa la copia de [`references/plantilla.md`](references/plantilla.md). El archivo original se borra solo si todo su contenido quedó repartido.
-3. Fusionar los duplicados en el destino. Cuando dos ejemplos digan lo mismo, conserva el más completo.
-4. Adaptar a la plantilla los que lo necesiten, sin cambiar lo que dicen.
-5. **Corregir los enlaces**: con el mapa `ruta vieja → ruta nueva`, actualiza todos los enlaces relativos de los `.md` y las referencias en el código (comentarios, configs). Si un enlace apuntaba a una sección de un archivo dividido, haz que apunte al archivo nuevo.
-6. Reescribir el índice de `AGENTS.md` (o `CLAUDE.md`) según [`references/indice.md`](references/indice.md). Lo que no sea índice de docs se queda donde está.
+1. `git mv` de los archivos que se mueven o renombran.
+2. Dividir los monolíticos creando un archivo por tema con [`references/plantilla.md`](references/plantilla.md). Borra el archivo original solo si todo su contenido quedó repartido.
+3. Fusionar duplicados en el destino conservando los ejemplos más completos.
+4. Adaptar a la plantilla los documentos que lo necesiten sin alterar su significado.
+5. **Corregir enlaces:** con el mapa `ruta vieja → ruta nueva`, actualiza todos los enlaces relativos en los `.md` y referencias en el código. Si un enlace apuntaba a una sección de un archivo dividido, apúntalo al archivo nuevo.
+6. Reescribir el índice de `AGENTS.md` (o `CLAUDE.md`) según [`references/indice.md`](references/indice.md), conservando el resto del archivo intacto.
 7. Copilot:
-   - Sincroniza la sección `## Docs` de `.github/copilot-instructions.md` con la de `AGENTS.md`, con enlaces `../docs/...`.
+   - Sincroniza `## Docs` de `.github/copilot-instructions.md` con `AGENTS.md` usando enlaces `../docs/...`.
    - Corrige los `applyTo` aprobados.
    - En los `.instructions.md` que copiaban una convención, reemplaza la copia por un enlace (`../../docs/...`) y una línea de resumen.
 
 ### 4. Verificar
 
-- **Enlaces rotos**: para cada enlace relativo de los `.md` tocados, comprueba que el archivo de destino exista. Si queda alguno roto, corrígelo antes de cerrar.
-- **Cobertura**: cada sección de cada archivo de origen aparece en algún destino o fue descartada con la aprobación del usuario.
-- **Índice**: cada archivo de `docs/` aparece una sola vez en el índice, y el índice no apunta a archivos que no existen.
-- **Copilot**:
-  - `.github/copilot-instructions.md` existe en esa ruta exacta, si el equipo usa Copilot.
-  - Su índice lista los mismos docs que el de `AGENTS.md`.
-  - Cada `applyTo` coincide con al menos un archivo del repo.
-  - Todos los `.instructions.md` tienen ese sufijo.
+- **Enlaces rotos:** comprueba que cada enlace relativo de los `.md` tocados apunte a un archivo existente. Corrige cualquiera que falle antes de cerrar.
+- **Cobertura:** confirma que cada sección de cada archivo origen está en algún destino o fue descartada con aprobación del usuario.
+- **Índice:** cada archivo de `docs/` aparece una sola vez y no hay enlaces rotos.
+- **Copilot:** `.github/copilot-instructions.md` está en su ruta exacta (si aplica), su índice coincide con `AGENTS.md`, cada `applyTo` coincide con al menos un archivo del repo y todos los archivos en `.github/instructions/` terminan en `.instructions.md`.
 
 ### 5. Cerrar
 
 Resume para el usuario:
-- cuántos archivos movidos, divididos, fusionados y borrados;
-- las contradicciones resueltas y cómo;
-- lo que quedó fuera de alcance o pendiente;
+- cuántos archivos fueron movidos, divididos, fusionados y borrados,
+- las contradicciones resueltas y cómo se decidieron,
+- lo que quedó fuera de alcance o pendiente,
 - un mensaje de commit sugerido (`docs: reorganiza la documentación en docs/<categoría>`). **No hagas el commit salvo que el usuario lo pida.**
+
+## Examples
+
+Tabla de propuesta generada en el paso 2 antes de aplicar cambios:
+
+```markdown
+| Origen | Acción | Destino | Nota |
+|---|---|---|---|
+| `GUIDELINES.md` | dividir | `docs/testing/object-mothers.md`, `docs/backend/errores.md` | 2 convenciones mezcladas |
+| `docs/tests.md` | fusionar | `docs/testing/object-mothers.md` | duplica la sección "mothers" |
+| `copilot-instruction.md` | renombrar | `.github/copilot-instructions.md` | ruta incorrecta: Copilot no lo lee |
+| `.github/instructions/react.instructions.md` | corregir applyTo | — | `src/**/*.jsx` sin matches; el repo usa `.tsx` |
+```
+
+## Limitations
+
+- No usar para documentar una sola convención nueva a partir de una corrección (usa `create-doc`).
+- No modifica documentación orientada a usuarios finales (`README.md` público, `CHANGELOG.md`, `LICENSE`, documentación de API generada ni ADRs fechados).
+- Nunca ejecuta cambios destructivos ni commits sin aprobación explícita del usuario.
+
+## Troubleshooting
+
+- **Error: Hay cambios sin commitear en los `.md` al ejecutar `git status`.**
+  - *Causa:* El árbol de trabajo tiene ediciones locales que se mezclarían con la reorganización.
+  - *Solución:* Detente y pide al usuario que haga commit o `git stash` antes de continuar.
+- **Error: Un glob `applyTo` en `.github/instructions/*.instructions.md` no coincide con ningún archivo.**
+  - *Causa:* La extensión o estructura de carpetas del proyecto cambió (por ejemplo, migración de `.jsx` a `.tsx`).
+  - *Solución:* Propón el glob corregido en la tabla de acciones y verifica las coincidencias en el paso 4.
+- **Error: Dos documentos definen reglas contradictorias sobre el mismo tema.**
+  - *Causa:* Convenciones antiguas y nuevas convivieron sin limpieza previa.
+  - *Solución:* Presenta ambas versiones y su ubicación al usuario para que decida cuál conservar; nunca resuelvas contradicciones por tu cuenta.

@@ -2,6 +2,14 @@
 
 Versiones del paquete `agent-skills`. El número coincide con `version` en `apm.yml` y con el tag git `v<versión>`. Cada skill mantiene además su propia versión en el frontmatter de su `SKILL.md`.
 
+## 1.1.1
+
+Añade el archivo de licencia que faltaba en tres skills de terceros. Sus instrucciones no cambian:
+
+- `impeccable`: Apache-2.0, con su `NOTICE.md`.
+- `security-audit`: MIT.
+- `confluent-skill-reviewer`: Apache-2.0.
+
 ## 1.1.0
 
 Actualiza tres skills externos desde sus repositorios de origen:

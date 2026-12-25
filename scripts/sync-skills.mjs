@@ -20,6 +20,7 @@ const ROOT = resolve(__dirname, '..');
 const SKILLS_DIR = join(ROOT, 'skills');
 const SOURCES_PATH = join(ROOT, 'skills.sources.json');
 const IGNORED_ENTRIES = new Set(['.git', 'node_modules', '.DS_Store']);
+const LEGAL_FILES = [/^(licen[sc]e|copying)([.-].*)?$/i, /^notice(\..*)?$/i];
 const VALID_SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const EXECUTABLE_EXTS = new Set([
   '.js',
@@ -225,6 +226,21 @@ function findSkillDir(cloneDir, expectedName, explicitPath) {
   );
 }
 
+/** Si el skill no trae licencia o avisos propios, usa los de la raíz de su repositorio. */
+function addLegalFiles(cloneRoot, sourceDir) {
+  if (resolve(cloneRoot) === resolve(sourceDir)) return;
+  const filesIn = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+  const own = filesIn(sourceDir);
+  const root = filesIn(cloneRoot);
+  for (const pattern of LEGAL_FILES) {
+    if (own.some((f) => pattern.test(f))) continue;
+    for (const file of root.filter((f) => pattern.test(f))) {
+      cpSync(join(cloneRoot, file), join(sourceDir, file));
+    }
+  }
+}
+
 function collectFiles(dir, baseDir = dir, map = new Map()) {
   if (!existsSync(dir)) return map;
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -301,6 +317,7 @@ function syncOne(name, source, { dryRun }) {
     const sourceDir = findSkillDir(cloneRoot, upstreamName, source.path);
     assertInsideDir(cloneRoot, sourceDir, `sourceDir de "${name}"`);
     assertNoSymlinks(sourceDir);
+    addLegalFiles(cloneRoot, sourceDir);
 
     const nextMeta = readSkillMeta(sourceDir);
 

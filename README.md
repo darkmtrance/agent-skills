@@ -12,16 +12,16 @@ Repositorio y catálogo web de los skills para agentes de IA que uso. Cada skill
 pip install apm-cli
 
 # todos
-apm install darkmtrance/agent-skills#v1.1.0
+apm install darkmtrance/agent-skills#v1.1.1
 
 # un skill
-apm install darkmtrance/agent-skills#v1.1.0 --skill archify
+apm install darkmtrance/agent-skills#v1.1.1 --skill archify
 
 # global para Claude Code
-apm install darkmtrance/agent-skills#v1.1.0 --skill archify -g -t claude
+apm install darkmtrance/agent-skills#v1.1.1 --skill archify -g -t claude
 
 # global para GitHub Copilot
-apm install darkmtrance/agent-skills#v1.1.0 --skill archify -g -t copilot
+apm install darkmtrance/agent-skills#v1.1.1 --skill archify -g -t copilot
 ```
 
 ### Con npx skills
@@ -78,7 +78,7 @@ graphify install --platform copilot
 
 1. Copia la carpeta del skill a `skills/<nombre>/`. El `name` del frontmatter del `SKILL.md` tiene que coincidir con el nombre de la carpeta.
 2. Si proviene de un repositorio externo, regístralo en `skills.sources.json` (con `repo`, opcionalmente `branch` y `path`) para que se sincronice automáticamente.
-3. Conserva el LICENSE y la autoría originales.
+3. Conserva el LICENSE y la autoría originales. En los skills de `skills.sources.json`, la sincronización copia la licencia desde la raíz del repo de origen si el skill no trae la suya.
 4. Haz commit y push a `main`. GitHub Actions regenera y publica el sitio.
 
 ### Agregar una herramienta con instalador propio
@@ -98,7 +98,7 @@ Los comandos de APM del catálogo apuntan al tag `v<versión>`, y la versión se
 3. Haz commit y publica el commit y el tag juntos:
 
 ```bash
-git tag -a v1.1.0 -m "v1.1.0"
+git tag -a v1.1.1 -m "v1.1.1"
 git push --follow-tags
 ```
 
@@ -160,8 +160,8 @@ Para el primer deploy, en GitHub ve a **Settings → Pages → Source: GitHub Ac
 | Skill | Autor / origen | Licencia |
 |---|---|---|
 | archify | tt-a1i | Apache-2.0 (ver `skills/archify/LICENSE`, `NOTICE`) |
-| impeccable | pbakaus | Apache-2.0 (`pbakaus/impeccable`) |
-| security-audit | Cloudflare | MIT (`cloudflare/security-audit-skill`) |
-| confluent-skill-reviewer | Confluent | Apache-2.0 (`confluentinc/agent-skills`) |
+| impeccable | pbakaus | Apache-2.0 (ver `skills/impeccable/LICENSE`, `NOTICE.md`) |
+| security-audit | Cloudflare | MIT (ver `skills/security-audit/LICENSE`) |
+| confluent-skill-reviewer | Confluent | Apache-2.0 (ver `skills/confluent-skill-reviewer/LICENSE`) |
 | create-doc | propio (inspirado en CodelyTV/agent-harness, MIT) | MIT |
 | organize-docs | propio | MIT |

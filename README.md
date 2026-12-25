@@ -45,6 +45,17 @@ npx skills add darkmtrance/agent-skills --skill archify -g -a github-copilot
 npx skills add darkmtrance/agent-skills
 ```
 
+## Herramientas recomendadas
+
+[OpenSpec](https://github.com/Fission-AI/OpenSpec) (MIT) no está en `skills/` porque trae su propio instalador, que genera sus skills en el agente que elijas. Requiere Node 22.20 o superior:
+
+```bash
+npm install -g @fission-ai/openspec@latest
+
+# dentro de tu proyecto
+openspec init
+```
+
 ## Agregar un favorito
 
 1. Copia la carpeta del skill a `skills/<nombre>/`. El `name` del frontmatter del `SKILL.md` tiene que coincidir con el nombre de la carpeta.

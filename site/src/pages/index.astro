@@ -2,6 +2,7 @@
 import Base from '../layouts/Base.astro';
 import SkillCard from '../components/SkillCard.astro';
 import InstallTabs from '../components/InstallTabs.astro';
+import CopyCommand from '../components/CopyCommand.astro';
 import { getSkills, installAll, config } from '../lib/skills';
 const skills = getSkills();
 ---
@@ -41,6 +42,18 @@ const skills = getSkills();
       {skills.map((s) => <SkillCard skill={s} />)}
     </div>
     <p id="empty" class="empty" hidden>Ningún skill coincide con la búsqueda.</p>
+  </section>
+
+  <section class="tools" aria-labelledby="tools-title">
+    <h2 id="tools-title">También uso OpenSpec</h2>
+    <p>
+      <a href="https://github.com/Fission-AI/OpenSpec" target="_blank" rel="noopener">OpenSpec</a> te hace acordar con el agente
+      qué se va a construir antes de escribir código. No está en el catálogo porque trae su propio instalador, que añade
+      sus skills al agente que elijas.
+    </p>
+    <CopyCommand label="1. Instalar el CLI" command="npm install -g @fission-ai/openspec@latest" />
+    <CopyCommand label="2. Activarlo en tu proyecto" command="openspec init" />
+    <p class="hint">Requiere Node 22.20 o superior. Después, pide el primer cambio con <code>/openspec-propose</code>.</p>
   </section>
 
   <script>

@@ -16,5 +16,10 @@
     "repo": "confluentinc/agent-skills",
     "branch": "main",
     "path": "skills/confluent-skill-reviewer"
+  },
+  "get-a-pdf-signed": {
+    "repo": "ankurmans/matlack-claude-plugin",
+    "branch": "main",
+    "path": "skills/get-a-pdf-signed"
   }
 }
